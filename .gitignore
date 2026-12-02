@@ -1,0 +1,35 @@
+# Secrets
+.env
+.env.*
+!.env.example
+/secrets/
+.streamlit/secrets.toml
+client_secret*.json
+credentials*.json
+token*.json
+*.pem
+*.key
+
+# Course material and student data
+/data/
+*.pdf
+*.ppt
+*.pptx
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.csv
+*.zip
+!tests/fixtures/**/*.pdf
+!tests/fixtures/**/*.pptx
+!tests/fixtures/**/*.docx
+!tests/fixtures/**/*.csv
+
+# Python and tools
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+.claude/

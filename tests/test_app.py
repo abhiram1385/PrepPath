@@ -1,0 +1,310 @@
+"""The app, run with Streamlit's test runner on invented course data and
+stand-ins for Supabase. Usernames are invented."""
+
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+
+from app import chat_page
+from preppath import config, store
+from preppath.auth import accounts
+from preppath.chat.search import Searcher
+from preppath.config import ROOT
+from tests.auth.fakes import CODE, FakeAccounts, FakeStore
+from tests.chat.fakes import COLLECTION, COURSE, FakeLLM, FakeReranker, make_index
+
+APP = str(ROOT / "streamlit_app.py")
+
+
+class AppTestCase(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.courses = Path(folder.name) / "courses.json"
+        link = "https://drive.google.com/drive/folders/abc"
+        self.courses.write_text(json.dumps({"courses": [
+            {"code": COURSE, "name": "X", "drive_folders": [link]},
+            {"code": "ZZ999", "name": "Z", "drive_folders": [link]},
+        ]}), encoding="utf-8")
+        self.patch(config, "COURSES_FILE", self.courses)
+        self.client, embedder = make_index()
+        self.addCleanup(self.client.close)
+        self.searcher = Searcher(self.client, COLLECTION, embedder, FakeReranker())
+        self.llm = None
+        self.patch(chat_page, "load_engine", lambda: chat_page.Engine(
+            self.searcher, self.llm, {COURSE}))
+        self.patch(config, "load_env", lambda *args, **kwargs: None)
+        environment = mock.patch.dict(os.environ, self.environment())
+        environment.start()
+        self.addCleanup(environment.stop)
+        st.cache_data.clear()
+        st.cache_resource.clear()
+
+    def environment(self):
+        return {"PREPPATH_NO_LOGIN": "1"}  # the chat tests run in laptop mode
+
+    def patch(self, target, name, value):
+        patcher = mock.patch.object(target, name, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def start(self):
+        app = AppTest.from_file(APP, default_timeout=30)
+        app.run()
+        self.ok(app)
+        return app
+
+    def ok(self, app):
+        self.assertEqual(len(app.exception), 0, app.exception)
+
+    def ask(self, app, question):
+        app.chat_input[0].set_value(question).run()
+        self.ok(app)
+
+    def markdown(self, app):
+        return "\n".join(m.value for m in app.markdown)
+
+    def click(self, app, label):
+        next(b for b in app.button if b.label == label).click().run()
+        self.ok(app)
+
+
+class ChatPageTest(AppTestCase):
+    def test_without_a_courses_file_the_indexed_courses_are_offered(self):
+        # The deployed app has no courses file: the index lists the courses.
+        self.patch(config, "COURSES_FILE", self.courses.parent / "missing.json")
+        app = self.start()
+        self.assertEqual(app.title[0].value, "PrepPath")
+        self.assertEqual(app.selectbox[0].options, [COURSE])
+
+    def test_no_courses_at_all(self):
+        self.patch(config, "COURSES_FILE", self.courses.parent / "missing.json")
+        self.patch(chat_page, "load_engine", lambda: chat_page.Engine(self.searcher, None, set()))
+        app = self.start()
+        self.assertIn("No course material is available yet", app.info[0].value)
+
+    def test_course_without_index_says_how_to_build_it(self):
+        app = self.start()
+        app.selectbox[0].set_value("ZZ999").run()
+        self.assertIn("python -m scripts.index run --course ZZ999", app.info[0].value)
+
+    def test_without_llm_the_matching_pages_are_shown(self):
+        app = self.start()
+        self.assertIn("AI answers are switched off", app.info[0].value)
+        self.ask(app, "What is the diameter of a class A pan?")
+        self.assertIn("best match the question", app.info[1].value)
+        text = self.markdown(app)
+        self.assertIn("**Matching pages**", text)
+        self.assertIn("evaporation.pdf, page 1 · [open in Drive]"
+                      "(https://drive.google.com/file/d/drive-evaporation/view)", text)
+        self.assertTrue(any("1220 mm" in t.value for t in app.text))
+
+    def test_answer_with_numbered_sources_and_check_page_warning(self):
+        self.llm = FakeLLM("The phi index is a rainfall rate [1].")
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0}):
+            app = self.start()
+            self.ask(app, "What is the phi index rainfall rate?")
+        text = self.markdown(app)
+        self.assertIn("The phi index is a rainfall rate \\[1\\].", text)
+        self.assertIn("**Sources**", text)
+        self.assertIn("\\[1\\] infiltration.pdf, page 4", text)
+        self.assertIn("read by text recognition", app.warning[0].value)
+
+    def test_refusal_lists_the_closest_pages(self):
+        self.llm = FakeLLM("Should not be called [1].")
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 50.0}):
+            app = self.start()
+            self.ask(app, "What is the time complexity of quicksort?")
+        text = self.markdown(app)
+        self.assertIn("could not find this in your course material", text)
+        self.assertIn("**Closest pages**", text)
+        self.assertEqual(self.llm.sent, [])
+
+    def test_hint_mode_climbs_hint_next_step_full_solution(self):
+        self.llm = FakeLLM("Think about the rainfall rate [1].")
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0}):
+            app = self.start()
+            app.toggle[0].set_value(True).run()
+            self.ask(app, "Find the phi index rainfall rate")
+            self.assertIn("Mode: hint", self.llm.sent[-1][0])
+            app.button[0].click().run()
+            self.ok(app)
+            self.assertIn("Mode: next step", self.llm.sent[-1][0])
+            app.button[0].click().run()
+            self.assertIn("Mode: full solution", self.llm.sent[-1][0])
+            self.assertEqual(len(app.button), 0)  # nothing after the full solution
+        self.assertIn("Full solution", [c.value for c in app.caption])
+
+    def test_markdown_and_html_in_answers_stay_plain(self):
+        self.llm = FakeLLM("Click [here](http://evil.example) <b>now</b> $x$ [1].")
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0}):
+            app = self.start()
+            self.ask(app, "phi index rainfall rate")
+        text = self.markdown(app)
+        self.assertIn("\\[here\\]\\(http://evil.example\\) \\<b\\>now\\</b\\> \\$x\\$", text)
+        self.assertNotIn("](http://evil", text.replace("\\](", ""))
+
+    def test_llm_failure_shows_an_error(self):
+        self.llm = FakeLLM(fail=True)
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0}):
+            app = self.start()
+            self.ask(app, "phi index rainfall rate")
+        self.assertIn("Try again", app.error[0].value)
+
+
+
+EMAIL = "teststudent9@iitk.ac.in"
+PASSWORD = "a long test password 7"
+
+
+class LoginTest(AppTestCase):
+    def setUp(self):
+        self.accounts, self.store = FakeAccounts(), FakeStore(cap=3)
+        super().setUp()
+        self.patch(accounts.SupabaseAccounts, "connect", lambda *args: self.accounts)
+        self.patch(store, "SupabaseStore", lambda client: self.store)
+
+    def environment(self):
+        return {"PREPPATH_NO_LOGIN": "", "SUPABASE_URL": "https://example.supabase.co",
+                "SUPABASE_PUBLISHABLE_KEY": "test-publishable-key"}
+
+    def log_in(self, app, username="TestStudent9", password=PASSWORD):
+        app.text_input[0].input(username)
+        app.text_input[1].input(password)
+        self.click(app, "Log in")
+
+    def test_the_chat_needs_a_login_and_the_privacy_notice_is_shown(self):
+        app = self.start()
+        self.assertEqual([t.label for t in app.tabs],
+                         ["Log in", "New account or forgot password", "Privacy"])
+        self.assertEqual(len(app.chat_input), 0)
+        text = self.markdown(app)
+        self.assertIn("What PrepPath stores", text)
+        self.assertIn("never stores or logs it", text)
+        self.assertIn("on servers in Tokyo, Japan", text)
+        self.assertIn("nothing is sent to an AI provider", text)
+        self.assertIn("Do not use your IITK password", app.warning[0].value)
+
+    def test_new_account_by_emailed_code(self):
+        app = self.start()
+        app.text_input(key="code_username").input(EMAIL.upper())
+        self.click(app, "Email me a code")
+        self.assertEqual(self.accounts.sent, [EMAIL])
+        self.assertIn(f"Code sent to {EMAIL}", app.success[0].value)
+        app.text_input[2].input(CODE)
+        app.text_input[3].input(PASSWORD)
+        app.text_input[4].input(PASSWORD)
+        self.click(app, "Set password and log in")
+        self.assertEqual(self.accounts.passwords, {EMAIL: PASSWORD})
+        self.assertEqual(self.store.students, ["teststudent9"])
+        self.assertIn("Logged in as **teststudent9**", self.markdown(app))
+        self.assertEqual(len(app.chat_input), 1)
+
+    def test_code_and_password_mistakes_are_explained(self):
+        app = self.start()
+        app.text_input(key="code_username").input("someone@gmail.com")
+        self.click(app, "Email me a code")
+        self.assertIn("Other email addresses cannot make an account", app.error[0].value)
+        self.assertEqual(self.accounts.sent, [])
+        app.text_input(key="code_username").input("teststudent9")
+        self.click(app, "Email me a code")
+        for code, password, repeat, message in (
+            ("12ab", PASSWORD, PASSWORD, "digits only"),
+            (CODE, "short", "short", "at least 10 characters"),
+            (CODE, PASSWORD, PASSWORD + "x", "two passwords are different"),
+            ("999999", PASSWORD, PASSWORD, "wrong or has expired"),
+        ):
+            with self.subTest(message=message):
+                app.text_input[2].input(code)
+                app.text_input[3].input(password)
+                app.text_input[4].input(repeat)
+                self.click(app, "Set password and log in")
+                self.assertIn(message, app.error[0].value)
+        self.assertEqual(self.accounts.passwords, {})
+
+    def test_wrong_passwords_lock_the_username_for_a_while(self):
+        self.accounts.passwords[EMAIL] = PASSWORD
+        app = self.start()
+        for _ in range(config.FAILED_LOGIN_LIMIT):
+            self.log_in(app, password="wrong password!")
+            self.assertIn("Wrong username or password", app.error[0].value)
+        self.log_in(app)  # even the right password must wait now
+        self.assertIn("Too many attempts for this username", app.error[0].value)
+        self.assertIsNone(self.accounts.signed_in)
+
+    def test_questions_count_against_the_daily_cap(self):
+        self.accounts.passwords[EMAIL] = PASSWORD
+        self.store.cap = 1
+        app = self.start()
+        self.log_in(app)
+        self.ask(app, "What is the diameter of a class A pan?")
+        self.assertIn("1 of 1 questions used today.", [c.value for c in app.caption])
+        self.ask(app, "What is the phi index?")
+        self.assertIn("You have used all 1 questions for today", app.warning[0].value)
+        students = [m for m in app.session_state["messages"][COURSE] if m["role"] == "student"]
+        self.assertEqual(len(students), 1)  # the second question was not asked
+
+    def test_report_a_reply(self):
+        self.accounts.passwords[EMAIL] = PASSWORD
+        app = self.start()
+        self.log_in(app)
+        self.ask(app, "What is the diameter of a class A pan?")
+        app.text_area[0].input("Wrong page")
+        self.click(app, "Send report")
+        ((course, question, reply, sources, note),) = self.store.reports
+        self.assertEqual((course, question, note), (COURSE, "What is the diameter of a class A pan?",
+                                                    "Wrong page"))
+        self.assertTrue(reply.startswith("[pages]"))
+        self.assertIn("evaporation.pdf, page 1", sources)
+        self.assertIn("Reported. Thank you.", [c.value for c in app.caption])
+
+    def test_search_failure_is_shown_and_logged_without_the_question(self):
+        self.accounts.passwords[EMAIL] = PASSWORD
+        app = self.start()
+        self.log_in(app)
+        self.patch(self.searcher, "search", mock.Mock(side_effect=ConnectionError("down")))
+        self.ask(app, "What is a secret question?")
+        self.assertIn("Searching the course material failed", app.error[0].value)
+        self.assertEqual(self.store.errors, [("search", "ConnectionError")])
+
+    def test_database_failure_blocks_the_question(self):
+        self.accounts.passwords[EMAIL] = PASSWORD
+        self.store.fail = True
+        app = self.start()
+        self.log_in(app)
+        self.ask(app, "What is the phi index?")
+        self.assertIn("database could not be reached", app.error[0].value)
+
+    def test_log_out_and_expiry(self):
+        self.accounts.passwords[EMAIL] = PASSWORD
+        app = self.start()
+        self.log_in(app)
+        self.click(app, "Log out")
+        self.assertIsNone(self.accounts.signed_in)
+        self.assertEqual(len(app.chat_input), 0)
+        self.log_in(app)
+        with mock.patch.object(config, "SESSION_IDLE_MINUTES", -1):
+            app.run()
+        self.assertIn("logged out after a quiet hour", app.info[0].value)
+        self.assertIsNone(self.accounts.signed_in)
+        self.log_in(app)
+        self.accounts.alive = False  # e.g. the account was removed in Supabase
+        app.run()
+        self.assertIn("Your login ended", app.info[0].value)
+
+    def test_missing_settings_keep_the_app_closed(self):
+        with mock.patch.dict(os.environ, {"SUPABASE_URL": ""}):
+            app = self.start()
+        self.assertIn("Login is not set up", app.error[0].value)
+        self.assertIn("SUPABASE_URL", app.error[0].value)
+        self.assertEqual(len(app.chat_input), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

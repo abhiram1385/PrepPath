@@ -1,0 +1,231 @@
+# Plan and checked facts
+
+The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress and what was checked.
+
+## Phases
+
+| Phase | Goal | Status |
+|---|---|---|
+| 0 | Setup | Done, approved on 2026-12-01 |
+| 1 | Drive ingestion for CE 361 | Done, approved on 2026-12-02. Permission request not yet sent |
+| 2 | Parsing and indexing | Done, approved on 2026-12-02. Model comparison on real questions pending |
+| 3 | Cited doubt chat and evaluation | Done, approved on 2026-12-02. LLM answers off until the owner's Gemini decision |
+| 4 | Login and first deployment | In progress (plan approved 2026-12-02) |
+| 5 | Topics and PYQs | Not started |
+| 6 | Lessons | Not started |
+| 7 | Diagnosis, practice and planner | Not started |
+| 8 | Mock paper | Not started |
+| 9 | Complete and ship | Not started |
+
+## Phase 4 plan (approved 2026-12-02)
+
+Goal: IIT Kanpur students log in with their IITK username and a separate PrepPath password and use the cited chat on the deployed app, each seeing only their own data.
+
+1. Check current documentation: Supabase Auth (email codes, passwords, rate limits, hooks or triggers that can reject non-IITK addresses, row-level security), the supabase Python client, Streamlit Community Cloud (memory, Python 3.13, secrets), the Qdrant Cloud free tier, and free SMTP providers (whether any needs a paid domain).
+2. Login behind a small interface (`preppath/auth/`): sign up with an IITK username, mapped to username@iitk.ac.in; a code sent to that address; then a PrepPath password. Log in, log out, session expiry, password reset by email, limits on repeated attempts. The sign-up screen tells students not to reuse their IITK password. We never store or log passwords.
+3. @iitk.ac.in only, enforced in Supabase itself (on the server), not just in the app.
+4. Database (SQL files in the repo): students, usage, reports and errors, with row-level security so each student reads only their own rows.
+5. Daily message cap counted on the server; caching of models and repeated searches; error logging without passwords or keys; a report button on every reply; a privacy notice saying what is stored and what is sent to the AI provider.
+6. Cloud index: a laptop command copies approved chunks from the local index to Qdrant Cloud. Books and student submissions stay out; the handwritten notes stay out until their writers agree. Runs only after the owner confirms the instructors' permission.
+7. Custom SMTP so codes reach students outside the Supabase team: compare free providers, then the owner sets one up in Supabase.
+8. Deployment: stop and give the owner the commands; the owner pushes to GitHub and deploys on Streamlit Community Cloud with the secrets; check memory there.
+9. Test: two test users, one outside the Supabase team, log in and cannot read each other's data; API limit errors are shown clearly. Then the owner tests the chat with 5 students, records where they struggle, and records a backup demo video.
+
+Tests use a fake login and database; the real Supabase project is checked with a script and the two test users.
+
+Done when: two test users, including one outside the Supabase project team, can log in on the deployed app, cannot read each other's data, and the app handles API limit errors clearly.
+
+Status (2026-12-02): steps 1 to 6 built and tested with stand-ins (418 tests pass). On the real Supabase project: the SQL, the sign-up hook, the email settings and templates, Gmail SMTP and the owner's own sign-up and login work (results in [evidence.md](evidence.md)). Not yet run: the two-user check, Qdrant Cloud, and the deployment ([deploy.md](deploy.md)). The decisions found while checking the docs are below.
+
+- [x] Login (code by email, then a PrepPath password), log out, expiry, per-username attempt limits
+- [x] SQL: tables, row-level security, daily cap function, IITK-only sign-up hook
+- [x] Daily cap, search cache, error log, report button, privacy notice
+- [x] Cloud upload command (dry run by default) and the two-user protection check
+- [x] Email provider comparison: a dedicated Gmail account with an app password (no domain needed)
+- [x] Owner: Supabase project, SQL, hook, templates, SMTP ([deploy.md](deploy.md) steps 1 to 3); first real login worked on 2026-12-02
+- [x] Owner: decided to upload without waiting for written permission (2026-12-02)
+- [x] Owner: Qdrant Cloud account, then the cloud upload (step 4): 690 chunks from 47 files on 2026-12-02; handwritten files kept out for now
+- [ ] Owner: two test accounts and `scripts.check_supabase` all PASS (step 5)
+- [ ] Owner: push and deploy (step 6); test on the deployed app; 5-student test; demo video
+- [ ] Owner approves Phase 4
+
+Needs from the owner: free accounts for Supabase, Qdrant Cloud and Streamlit Community Cloud, and an SMTP provider; keys in `.env` and in the Streamlit secrets; confirmation of the instructors' permission before the cloud upload; the Gemini decision (without it, the deployed chat shows matching pages); pushing to GitHub; the 5-student test.
+
+## Phase 3 plan (approved 2026-12-02; phase approved 2026-12-02)
+
+Goal: a student asks a CE 361 doubt in the app and gets a streamed answer that cites file and page, or a clear refusal when the course material does not support one.
+
+1. Check current documentation: Gemini API (SDK, model name, free-tier limits, whether free-tier inputs are used by Google), the FastEmbed cross-encoder reranker, Qdrant's query API.
+2. Test questions first, before any tuning: draft 25 answerable questions (with the pages and key points of a good answer) and 25 unanswerable ones (checked to be absent from the material). The owner checks them. All 100 questions are split at random into a tuning half and a reporting half.
+3. Search (own code): dense + BM25, our own fusion, then the cross-encoder reranker. Only the student's course is searched.
+4. Refusal (own code): if the best reranked passage scores below a threshold, say the material does not cover it and show the nearest pages. The threshold is tuned on the tuning half only.
+5. Answers: the LLM sits behind a small interface (a fake one for tests). Passages go into the prompt as quoted data, never as instructions. The answer cites passages as [1], [2]; our own checker keeps only citations to passages actually given, and an answer with no valid citation becomes a refusal.
+6. Follow-up questions are rewritten into standalone ones using the last few messages. If rewriting fails, the question is searched as typed.
+7. Hint mode: hint, then next step, then full solution, one at a time.
+8. Citations link to the original page. For equations and diagrams, and pages flagged `ocr` or `garbled`, the answer says to check the page.
+9. The chat becomes the app's first real screen (`streamlit_app.py`), running on the local index.
+10. Evaluation: dense vs hybrid vs hybrid + reranker. Recall@5 on the retrieval questions, refusal accuracy on answerable and unanswerable questions, and faithfulness (every claim supported by a cited page), judged by the owner on a sample of the reporting half. Reported on the reporting half only.
+
+No code is run from LLM output. Login, daily caps and deployment are Phase 4.
+
+Done when: the chat answers CE 361 questions with page citations on this laptop, refuses unanswerable ones, and the evaluation report compares the three search setups on the reporting half.
+
+Status (2026-12-02): steps 1 to 10 built and tested (378 tests pass). Evaluated on the real CE 361 index with the draft questions: recall@5 100% with hybrid search, refusal accuracy 96% with the reranker (figures in [evidence.md](evidence.md)). LLM answers are off (`LLM_ALLOWED = False`) until the owner's Gemini decision, so the chat shows matching pages and faithfulness is not measured. How to run: [chat.md](chat.md).
+
+- [x] Search, refusal, citations, follow-up rewriting, hint mode, chat screen
+- [x] Evaluation run on the real index; refusal thresholds tuned and set in `config.py`
+- [x] Checked by hand in the app on the real index
+- [x] Owner decides on Gemini (2026-12-02: free tier, not waiting for written permission); `LLM_ALLOWED = True`
+- [ ] Owner puts a free `GEMINI_API_KEY` in `.env`
+- [ ] Owner checks the 50 answer-set questions and adds some in their own words; evaluation re-run
+- [ ] Faithfulness graded by the owner (needs the LLM)
+- [x] Owner approves Phase 3 (2026-12-02, before the Gemini decision and the owner's check of the questions)
+
+Needs from the owner: a free Gemini API key in `.env`; a decision on sending course passages to Gemini before the instructors' written permission (see [evidence.md](evidence.md)); checking 50 drafted questions (about 45 minutes); grading a sample of answers (about 30 minutes).
+
+## Phase 2 plan (approved 2026-12-02; phase approved 2026-12-02)
+
+Goal: turn the approved CE 361 files into page-numbered chunks with search vectors, and let the owner inspect every chunk and trace it to its page.
+
+1. Check current documentation: Docling (parsing, OCR, formula options), FastEmbed (bge-small, BM25), qdrant-client (local mode, sparse vectors, IDF), Qdrant Cloud limits.
+2. Parse approved files only, and only if the local copy still matches the approved hash. Docling by default, PyMuPDF for page images; compare formula enrichment on a few equation-heavy pages. Cache results by file hash.
+3. Score parse quality per page (text per page, OCR used, broken characters) and flag poor pages. Handwritten pages are expected to OCR badly; they stay flagged, and answers will link to the original page.
+4. Own chunking code: one chunk per slide, or per heading section for notes and papers, split at a size limit, never across pages. Each chunk keeps file, page, heading and document type.
+5. Embed with bge-small (dense) and BM25 (sparse). Point IDs come from file hash and chunk position, so re-runs replace instead of duplicating, and chunks of changed or unapproved files are removed.
+6. Index into a local Qdrant on this laptop first. Upload to Qdrant Cloud only after written permission and the owner's go-ahead.
+7. A laptop page to browse the chunks of any file next to its page image.
+8. Compare embedding models on CE 361 (added 2026-12-02 at the owner's request). The spec's models (bge-small-en-v1.5 and BM25) are the starting point. Candidates that fit the host's memory: snowflake-arctic-embed-s, granite-embedding-small-english-r2, nomic-embed-text-v1.5-Q, bge-base-en-v1.5; Splade_PP_en_v1 and minicoil-v1 for keywords. Measure on a question set with known answer pages: right page in the top 10 (recall@10), mean reciprocal rank, speed and memory. Change models only if one is clearly better and fits; record the figures in [evidence.md](evidence.md).
+
+Done when: the owner can open any approved file, see its chunks, and trace each one to its page; and the model comparison has been run on the owner's question set.
+
+Status (2026-12-02): steps 1 to 8 built and tested; first real run on CE 361 done: 61 files, 712 pages, 795 chunks, 35 poorly read pages (figures in [evidence.md](evidence.md)). The model comparison ran on the 50 draft questions on 2026-12-02: the current models stay (figures in [evidence.md](evidence.md)); repeat it after the owner checks the questions. How to run: [indexing.md](indexing.md).
+
+- [x] Parse, chunk and index the approved files locally
+- [x] Chunk inspection page
+- [x] Model comparison tool
+- [x] Question set drafted (`data/eval/CE361_questions.csv`): 50 questions drafted with an AI assistant on the owner's instruction, 38 based on past papers and practice problems
+- [ ] Owner checks the drafted answer pages and adds about 10 questions in their own words
+- [x] Model comparison run on the draft questions, and the model choice recorded (2026-12-02)
+- [ ] Model comparison repeated on the owner-checked questions
+- [x] Owner approves Phase 2 (2026-12-02, before the comparison was run on real questions)
+- [ ] Before any cloud upload: written permission, the handwritten notes' writers, and a decision on the textbook pages in Practice Problems 3 and 7
+
+Needs from the owner: about 30 to 40 questions with the page that answers each, mostly taken from the CE 361 quiz and exam papers, some in the owner's own words (1 to 2 hours). For the cloud upload later: the permission reply and a free Qdrant Cloud account.
+
+## Phase 1 plan (approved 2026-12-01)
+
+Still open before Phase 1 is done:
+
+- [x] Google credential set up and a real run completed (2026-12-02: 63 files, 181 MB, no failures)
+- [x] A second real run skips unchanged files (63 unchanged, 13 seconds)
+- [ ] Data report read: is the material enough for each planned feature?
+- [x] Hand labels filled in and accuracy recorded in [evidence.md](evidence.md) (2026-12-02: type 41%, exam 40%, year 19%)
+- [x] Review CSV: correct labels and approve files (2026-12-02: 61 of 63 approved on the owner's instruction; book and unreadable file kept out)
+- [ ] Permission request sent
+
+How to run it: [ingestion.md](ingestion.md).
+
+Goal: bring the CE 361 folders onto the laptop and produce a reviewed list of documents. Nothing goes to the cloud.
+
+1. Draft the permission request for the instructors.
+2. Check the current Drive API documentation.
+3. Sign in with read-only access and list the folders recursively: pagination, shortcuts, shared drives, resource keys, restricted or broken links.
+4. Download new or changed files only, exporting Google Docs and Slides. Track state in a local SQLite file.
+5. Mark exact duplicates by hash and flag near-duplicates by text similarity.
+6. Flag files that seem to hold names, roll numbers or graded answers, and scans that cannot be checked yet.
+7. Classify type, year and exam by rules. The LLM fallback stays off until written permission arrives, and never receives flagged files or textbooks.
+8. Write the review CSV (default not approved; re-runs keep the owner's corrections) and a data report.
+9. The owner labels files without seeing the predictions; report accuracy. If rules are changed using those labels, say so, or hold some files back.
+
+Tests use a fake Drive service, with no real files or credentials.
+
+How it is built (parallel subagents, requested by the owner on 2026-12-01):
+
+1. First, one session defines the shared records and database tables, so the parts fit together.
+2. Then three subagents work at the same time, each on its own files with its own tests:
+   - Drive sign-in, listing and downloading (steps 2 to 4)
+   - Duplicate detection and privacy flags (steps 5 and 6)
+   - Classification, review CSV, report and accuracy (steps 7 to 9)
+3. Finally, the main session connects the parts, runs all tests and reviews the code.
+
+Subagents follow the same rules: no commits, no pushes, no attribution lines, and no new installs without approval.
+
+Done when: a second run skips unchanged files, and accuracy is reported on the hand-labelled files.
+
+Needed from the owner: `secrets/google_oauth_client.json` (setup section 5) and the hand labels.
+
+## Checked on 2026-12-02 (Phase 4)
+
+### Supabase Auth ([docs](https://supabase.com/docs/guides/auth))
+
+- Email codes: `{{ .Token }}` in the "Confirm sign up" and "Magic link" templates gives a numeric code, valid 1 hour by default (setting: Email OTP expiration; this project showed 8 digits by default, setting: Email OTP length). The templates can be edited only after custom SMTP is set up; one request per 60 seconds per user. Python: `sign_in_with_otp`, then `verify_otp` with type `email`.
+- A code-based password reset is not documented; the app uses the same code sign-in for "forgot password" and then sets a new password.
+- Rate limits (configurable): sign-ups and sign-ins 30 per 5 minutes **per IP**, verifications 30 per 5 minutes per IP, token requests 150 per 5 minutes per IP; emails 2 per hour with the built-in sender, 30 per hour by default with custom SMTP. Every student reaches Supabase from the app host's IP, so the app adds its own per-username limits. Passing the real IP (`Sb-Forwarded-For`) needs the secret key, which the app must not hold.
+- Before User Created hook: available on the Free plan; a Postgres function reading `event->'user'->>'email'` and returning `{"error": {"http_code": 403, "message": ...}}` refuses the sign-up; 2-second limit.
+- Time-boxed sessions, inactivity timeout and leaked-password protection are Pro features. The app enforces its own idle and maximum session times.
+- Custom SMTP needs host, port, user, password and a From address; a domain is recommended, not required. Without it, mail reaches only project team members.
+
+### supabase-py 2.34.1 ([PyPI](https://pypi.org/project/supabase/), Python ≥ 3.11)
+
+- The client keeps the session in memory per client instance, so each browser session gets its own client. `auto_refresh_token=False` avoids a refresh thread per student; `get_session()` refreshes an expiring token.
+
+### Streamlit Community Cloud and Qdrant Cloud
+
+- Streamlit: about 690 MB to 2.7 GB memory and up to 2 CPU cores (figures dated February 2024); apps sleep after 12 hours without traffic; Python chosen under Advanced settings (default 3.12, supported versions still get security updates); the first dependency file found is used (`uv.lock`, `Pipfile`, `environment.yml`, `requirements.txt`, `pyproject.toml`); secrets are pasted as TOML. `st.cache_resource` and `st.cache_data` are shared by all users: only models, the index connection and course search results are cached that way.
+- Qdrant Cloud free cluster: 0.5 vCPU, 1 GB RAM, 4 GB disk; no credit card; suspended after a week unused, deleted after four weeks.
+
+### Email providers (no domain owned)
+
+| Provider | Free limit | Domain needed | Note |
+|---|---|---|---|
+| Gmail (dedicated account, app password) | not published for personal accounts | No | Sent by Google itself, so it passes Google's sender checks. Needs 2-Step Verification. Chosen. |
+| Brevo | 300 a day, after account approval | No (a single address can be verified by code) | A gmail.com From address sent through Brevo fails DMARC alignment: likely spam |
+| Mailjet | 200 a day, 6,000 a month | Not stated | Same DMARC problem with a gmail.com From address |
+| Resend | 100 a day, 3,000 a month | Yes | |
+| SMTP2GO | 1,000 a month | Not stated | Refuses sign-ups with Gmail addresses |
+
+## Checked on 2026-12-01
+
+Re-check each limit in the phase that depends on it.
+
+### Python
+
+- Python 3.10 reached end of life on 2026-10-01 ([devguide](https://devguide.python.org/versions/)).
+- Current Streamlit, Supabase, google-genai, PyMuPDF and ONNX Runtime releases need Python 3.11 or newer ([PyPI](https://pypi.org/)).
+- Decision: use Python 3.13. It receives security updates until 2029-10, and 3.13.17 has a Windows installer ([python.org](https://www.python.org/downloads/windows/)).
+
+### Streamlit Community Cloud
+
+- Memory about 690 MB to 2.7 GB, up to 2 CPU cores; the figures are dated February 2024 and may change ([docs](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app)).
+- Apps sleep after 12 hours without traffic.
+- Default Python is 3.12, so 3.13 must be selected when deploying ([docs](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy)).
+
+### Search
+
+- Qdrant free cluster: 0.5 vCPU, 1 GB RAM, 4 GB disk. Suspended after 1 week unused and deleted after 4 weeks if not reactivated ([docs](https://qdrant.tech/documentation/cloud/create-cluster/)).
+- FastEmbed model sizes ([list](https://qdrant.github.io/fastembed/examples/Supported_Models/)): bge-small-en-v1.5 0.067 GB (384 dimensions), Qdrant/bm25 0.010 GB (needs IDF), ms-marco-MiniLM-L-6-v2 reranker 0.08 GB.
+
+### Gemini
+
+- `gemini-3.5-flash-lite` is listed as stable with a free tier ([models](https://ai.google.dev/gemini-api/docs/models), [pricing](https://ai.google.dev/gemini-api/docs/pricing)).
+- On the free tier, content is used to improve Google's products. The privacy notice must say so.
+- Free-tier rate limits are not published; read them in AI Studio for your own project. Checked again on 2026-12-02 ([rate limits](https://aistudio.google.com/docs/rate-limits), [pricing](https://aistudio.google.com/docs/pricing)): limits apply per project, not per key; daily limits reset at midnight Pacific time (13:30 India time in winter, 12:30 in summer); "not guaranteed". `gemini-3.5-flash-lite` is free on the free tier; paid tier $0.30 per million input tokens and $2.50 per million output tokens, and paid-tier content is not used to improve Google's products.
+
+### Supabase
+
+- Free plan: 500 MB database, 2 active projects, no automatic backups, paused after 1 week of inactivity ([pricing](https://supabase.com/pricing)).
+- Default email only reaches project team members, at 2 messages per hour. Custom SMTP is needed ([docs](https://supabase.com/docs/guides/auth/auth-smtp)).
+
+### Google Drive access
+
+- `drive.readonly` is a restricted scope ([docs](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)).
+- With an External app in "Testing" status, the sign-in expires after 7 days ([docs](https://developers.google.com/identity/protocols/oauth2)).
+
+## Risks and open items
+
+- Memory use of the app with the models loaded has not been measured. No models have been downloaded.
+- The pinned versions install together on Windows with Python 3.13 and import without errors. They have not been installed on Linux, which the host uses.
+- The installed PyTorch is CPU-only (`2.15.0+cpu`). Phase 2 stayed on the CPU: a full parse takes about 30 minutes, which is acceptable. Revisit only if formula reading is wanted.
+- The app has been run only through Streamlit's test runner, not opened in a browser.
+- CE 361 seems to have only about two offerings of past papers, mostly solution files (from file names only). Phase 1 will count them.
+- Textbooks and student submissions must stay out of the index (see [evidence.md](evidence.md)).

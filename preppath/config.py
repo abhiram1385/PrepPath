@@ -1,0 +1,211 @@
+"""Model names, thresholds and limits for PrepPath.
+
+Secrets are never written here. They come from environment variables, which
+load_env() fills from a local .env file (see .env.example).
+"""
+
+import os
+from collections.abc import Mapping
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"  # downloaded material and student data; ignored by Git
+ENV_FILE = ROOT / ".env"
+
+# Models. Names checked against official docs on 2026-12-01 (see docs/plan.md).
+LLM_MODEL = "gemini-3.5-flash-lite"
+EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"  # same model for indexing and queries
+EMBEDDING_SIZE = 384
+SPARSE_MODEL = "Qdrant/bm25"  # the Qdrant collection must apply the IDF modifier
+RERANKER_MODEL = "Xenova/ms-marco-MiniLM-L-6-v2"
+
+# Local ingestion files. All are under data/, which Git ignores.
+COURSES_FILE = DATA_DIR / "courses.local.json"
+INGEST_DB = DATA_DIR / "ingest.db"
+RAW_DIR = DATA_DIR / "raw"  # downloaded files
+TEXT_CACHE_DIR = DATA_DIR / "text"  # extracted text, keyed by file hash
+REVIEW_DIR = DATA_DIR / "review"  # review CSVs the owner edits
+LABELS_DIR = DATA_DIR / "labels"  # hand labels for measuring accuracy
+REPORTS_DIR = DATA_DIR / "reports"
+
+# Google Drive. Facts checked on 2026-12-01 (see docs/plan.md).
+DRIVE_SCOPES = ("https://www.googleapis.com/auth/drive.readonly",)
+DRIVE_TOKEN_FILE = ROOT / "secrets" / "drive_token.json"
+DRIVE_PAGE_SIZE = 1000  # API maximum for files.list
+DRIVE_RETRIES = 5  # retries with exponential backoff on rate limits and 5xx
+DRIVE_CHUNK_BYTES = 8 * 1024 * 1024
+DRIVE_MAX_FILE_BYTES = 500 * 1024 * 1024  # larger files are reported, not fetched
+# Google-native types that are exported: MIME type -> (export type, extension).
+# Drive limits an export to 10 MB.
+DRIVE_EXPORTS = {
+    "application/vnd.google-apps.document": ("application/pdf", ".pdf"),
+    "application/vnd.google-apps.presentation": ("application/pdf", ".pdf"),
+}
+
+# Text reading, duplicates and classification. Starting values, not yet tuned.
+SCAN_MIN_CHARS_PER_PAGE = 50  # a page with images and less text counts as scanned
+SCAN_PAGE_FRACTION = 0.5  # a file is a scan if more than this share of pages is
+SCAN_MIN_DRAWINGS = 50  # this many drawn lines may be handwriting from a tablet
+BOOK_PAGES = 150  # a file this long with no better clue is probably a book
+FALLBACK_MAX_PAGES = 50  # longer files might be textbooks: never sent to an LLM
+HEADING_CHARS = 600  # how much of the first page counts as its heading
+SHINGLE_WORDS = 5  # words per shingle for text similarity
+NEAR_DUPLICATE_SIMILARITY = 0.8  # Jaccard similarity that flags a near-duplicate
+NEAR_DUPLICATE_MIN_SHINGLES = 20  # shorter texts are not compared
+CLASSIFY_PAGES = 3  # first pages read by the classification rules
+CLASSIFY_MIN_CONFIDENCE = 0.6  # below this a label counts as unsure
+LABEL_TARGET = 100  # hand-labelled files wanted (all files if fewer)
+MIN_PAST_PAPERS = 3  # fewer years of papers than this is reported as weak
+# Saving the review CSV or a parse cache: Windows can hold a new file briefly
+# (virus scan), so the swap is retried, waiting 0.2 s, 0.4 s ... between tries.
+FILE_REPLACE_ATTEMPTS = 5
+FILE_REPLACE_WAIT = 0.2
+
+# Parsing (Phase 2). Runs on the laptop only. Checked on 2026-12-02.
+PARSED_DIR = DATA_DIR / "parsed"  # parsed pages, keyed by file hash
+PARSER_VERSION = 2  # raise this to re-parse every file after changing the options
+# Version 2: files that are mostly scans or tablet handwriting (SCAN_PAGE_FRACTION
+# above) are read by RapidOCR on page images, because Docling kept no text for
+# handwritten maths.
+OCR_RENDER_ZOOM = 2.0  # page image scale for OCR (2 = 144 dpi)
+OCR_LANGUAGES = ("en",)  # Docling's RapidOCR defaults to Chinese and English
+# Formula reading takes over 10 minutes a page on this laptop's CPU, so it is off.
+FORMULA_ENRICHMENT = False
+# Parse quality per page. Starting values, checked by eye on CE 361.
+QUALITY_MIN_CHARS = 80  # less text than this on a page counts as "little text"
+QUALITY_MIN_WORD_SHARE = 0.6  # share of tokens that must look like real words
+QUALITY_MAX_ODD_SHARE = 0.02  # share of characters outside normal Latin text
+
+# Chunking (Phase 2). bge-small reads at most 512 tokens, about 1,500 characters.
+CHUNKER_VERSION = 2  # 2: page quality flags changed, so every chunk's payload is rewritten
+CHUNK_MAX_CHARS = 1500
+CHUNK_MIN_CHARS = 200  # a smaller piece joins its neighbour on the same page
+
+# Search index (Phase 2). Local Qdrant first; the cloud only with permission.
+QDRANT_LOCAL_DIR = DATA_DIR / "qdrant"
+QDRANT_CLOUD_TIMEOUT = 30  # seconds per request to Qdrant Cloud
+UPLOAD_BATCH = 64  # points per request when copying the index to Qdrant Cloud
+COLLECTION = "preppath_chunks"  # the model names are added, so each pair has its own
+DENSE_VECTOR = "dense"
+SPARSE_VECTOR = "bm25"
+EMBED_BATCH = 32
+MODELS_DIR = DATA_DIR / "models"  # downloaded embedding models (FastEmbed cache)
+SEARCH_LIMIT = 10  # results per search when checking or comparing
+
+# Model comparison (Phase 2, step 8). All fit the host's memory (FastEmbed sizes,
+# checked 2026-12-02). The first entry of each list is the current choice.
+DENSE_CANDIDATES = (
+    EMBEDDING_MODEL,
+    "snowflake/snowflake-arctic-embed-s",
+    "ibm-granite/granite-embedding-small-english-r2",
+    "nomic-ai/nomic-embed-text-v1.5-Q",
+    "BAAI/bge-base-en-v1.5",
+)
+SPARSE_CANDIDATES = (SPARSE_MODEL, "Qdrant/minicoil-v1", "prithivida/Splade_PP_en_v1")
+EVAL_DIR = DATA_DIR / "eval"  # the owner's test questions (course material: not in Git)
+# The comparison indexes into its own Qdrant folder, never QDRANT_LOCAL_DIR.
+EVAL_QDRANT_DIR = EVAL_DIR / "qdrant"
+# Prefixes (query, passage) that a model card asks for; FastEmbed 0.9.1 adds none
+# itself for dense models. Checked on the Hugging Face model cards, 2026-12-02:
+# nomic requires both; arctic-embed-s uses this query prefix only; granite r2 uses
+# none. bge-small-en-v1.5 works without one, and the current index uses none.
+DENSE_PREFIXES = {
+    "snowflake/snowflake-arctic-embed-s": (
+        "Represent this sentence for searching relevant passages: ",
+        "",
+    ),
+    "nomic-ai/nomic-embed-text-v1.5-Q": ("search_query: ", "search_document: "),
+}
+# Reciprocal rank fusion (our own code): score = sum of 1 / (RRF_K + rank), rank
+# from 1. 60 is the value of the original RRF paper (Cormack et al., 2009) and the
+# one Qdrant's hybrid-query examples set; Qdrant's own default is 2, with ranks
+# counted from 0 (docs checked 2026-12-02).
+RRF_K = 60
+FUSION_PREFETCH = 30  # results taken from each search before fusing them
+REPORT_ERROR_CHARS = 200  # a failed model's error is cut to this length in reports
+
+# Doubt chat (Phase 3).
+# The owner allowed Gemini on 2026-12-02 without waiting for the instructors'
+# written permission (see docs/evidence.md). On the free tier Google may use
+# inputs to improve its products; the privacy notice says so. Answers start only
+# when GEMINI_API_KEY is set; without it, or with this False, the chat shows the
+# best-matching pages instead of a generated answer.
+LLM_ALLOWED = True
+LLM_TEMPERATURE = 0.2
+LLM_MAX_OUTPUT_TOKENS = 1024
+RERANK_CANDIDATES = 20  # fused results that the cross-encoder re-orders
+ANSWER_PASSAGES = 5  # passages given to the LLM, and recall@k in the evaluation
+CHAT_HISTORY_TURNS = 4  # earlier messages used to rewrite a follow-up question
+# Without an LLM, a message this short that says "it", "this", "and"... is taken
+# as a follow-up and searched together with the student's previous question.
+FOLLOW_UP_MAX_WORDS = 12
+MAX_QUESTION_CHARS = 1000
+# Refusal: answer only if the best passage scores at least this much. The score
+# is the cross-encoder's for "hybrid+rerank", else the best dense cosine
+# similarity. Tuned by scripts.evaluate_chat on the tune half of the CE 361
+# draft questions (2026-12-02); re-tune after the owner checks the questions.
+REFUSAL_THRESHOLDS = {"dense": 0.782, "hybrid": 0.781, "hybrid+rerank": 0.885}
+
+# Login and deployment (Phase 4). Checked against Supabase docs on 2026-12-02.
+ALLOWED_EMAIL_DOMAIN = "iitk.ac.in"  # also enforced by the sign-up hook in supabase/
+USERNAME_PATTERN = r"[a-z0-9][a-z0-9._-]{0,63}"  # the part before @iitk.ac.in
+LOGIN_CODE_DIGITS = (6, 10)  # Supabase setting "Email OTP length"; this project sends 8
+DATA_LOCATION = "Tokyo, Japan"  # region of the Supabase project, shown in the privacy notice
+MIN_PASSWORD_LENGTH = 10  # set the same minimum in Supabase (Auth > Providers > Email)
+# Supabase's own session limits (time-box, inactivity) are paid features, so the
+# app signs a student out itself.
+SESSION_IDLE_MINUTES = 60
+SESSION_MAX_HOURS = 12
+# Our own limits on top of Supabase's per-IP ones. Every student reaches Supabase
+# from the host's address, so its per-IP limits are shared by all of them.
+FAILED_LOGIN_LIMIT = 5  # wrong passwords or codes per username...
+FAILED_LOGIN_WINDOW_MINUTES = 15  # ...in this window, then that username waits
+CODE_EMAIL_LIMIT = 3  # login code emails per username per hour
+# Questions per student per day (India time). Enforced by the database: the
+# same number is in supabase/migrations/0001_phase4.sql, and a test checks both.
+DAILY_MESSAGE_CAP = 30
+DAY_TIMEZONE = "Asia/Kolkata"
+SEARCH_CACHE_SECONDS = 24 * 3600  # identical searches reuse results for a day
+SEARCH_CACHE_ENTRIES = 500
+REPORT_NOTE_MAX_CHARS = 1000
+ERROR_DETAIL_MAX_CHARS = 300  # error log entries never include the question text
+
+# Environment variables that each feature needs.
+REQUIRED_SETTINGS = {
+    "drive": ("GOOGLE_OAUTH_CLIENT_FILE",),
+    "search": ("QDRANT_URL", "QDRANT_API_KEY"),
+    "llm": ("GEMINI_API_KEY",),
+    "database": ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"),
+}
+
+
+class MissingSettingsError(RuntimeError):
+    """A feature was used before its environment variables were set."""
+
+
+def load_env(path: Path = ENV_FILE) -> None:
+    """Copy values from a .env file into the environment.
+
+    Variables that are already set win over the file.
+    """
+    if not path.exists():
+        return
+    from dotenv import load_dotenv  # imported here so config works without it
+
+    load_dotenv(path, override=False)
+
+
+def require_settings(
+    feature: str, env: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """Return the settings a feature needs, or name the ones that are missing."""
+    env = os.environ if env is None else env
+    values = {name: env.get(name, "").strip() for name in REQUIRED_SETTINGS[feature]}
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        # Only names go into the message, so secrets cannot end up in a log.
+        raise MissingSettingsError(
+            f"Missing settings for {feature}: {', '.join(missing)}. "
+            "Add them to .env (see docs/setup.md)."
+        )
+    return values

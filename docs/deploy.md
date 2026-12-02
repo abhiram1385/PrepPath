@@ -1,0 +1,118 @@
+# Login and deployment (Phase 4)
+
+What you set up, in order. Everything here uses free plans; nothing needs a credit card or a domain. Steps marked **(laptop)** run from `C:\PrepPath`.
+
+Until step 2 is done, the chat on the laptop opens only in laptop mode: add `PREPPATH_NO_LOGIN=1` to `.env`. Remove that line when Supabase is set up. The deployed app never has it.
+
+## 1. Supabase project
+
+1. Create a free account at supabase.com and a new project. Choose the region closest to India (Mumbai, if offered). The privacy notice names the region from `DATA_LOCATION` in `preppath/config.py` (now Tokyo, Japan); change it if the project moves. Keep the database password in your password manager; the app does not need it.
+2. In **Project Settings > API Keys**, copy the project URL and the **publishable** key into `.env`:
+   ```
+   SUPABASE_URL=https://<your-project>.supabase.co
+   SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+   Never use the secret key (`sb_secret_...`) or `service_role` key in PrepPath: they bypass the data protection.
+
+## 2. Tables, data protection and the IITK-only rule
+
+1. Open **SQL Editor**, paste the whole of `supabase/migrations/0001_phase4.sql`, and run it. It creates four tables (students, usage, reports, errors), turns on row-level security so each student reads only their own rows, adds the daily question cap, and adds the sign-up hook.
+2. **Authentication > Hooks**: add a **Before User Created** hook of type **Postgres**, function `public.hook_iitk_only`. From then on Supabase itself refuses any address that is not `<username>@iitk.ac.in`.
+3. **Authentication > Sign In / Providers > Email**:
+   - Email sign-ups and the Email provider: on.
+   - Minimum password length: **10** (the app checks the same).
+   - Email OTP expiration: **900** seconds (15 minutes) is enough.
+   - Email OTP length: the default is **8** digits; the app accepts 6 to 10.
+4. The email templates come after step 3: Supabase locks them until custom SMTP is set up, and its default "Magic link" email holds only a link, which the app cannot use.
+
+## 3. Email sending (custom SMTP)
+
+Supabase's own email only reaches members of the Supabase project team, and only 2 emails an hour. Other students need custom SMTP.
+
+Recommended, because it needs no domain: a **new Gmail account only for PrepPath** (not your personal one).
+
+1. Create the Gmail account, for example `preppath.codes@gmail.com` (any free name).
+2. Turn on **2-Step Verification** for it, then create an **app password** (Google Account > Security > App passwords). Google shows 16 letters once; keep them in your password manager.
+3. In Supabase, **Authentication > Emails > SMTP Settings**: enable custom SMTP with
+   - host `smtp.gmail.com`, port `587`;
+   - username: the Gmail address; password: the app password;
+   - sender email: the same Gmail address; sender name: `PrepPath`.
+4. **Authentication > Emails > Templates** (unlocked once SMTP is on): the app uses codes, not links. In both **Confirm sign up** and **Magic link or OTP**, replace the body with:
+   ```
+   <p>Your PrepPath code is <strong>{{ .Token }}</strong></p>
+   <p>It works for 15 minutes. If you did not ask for it, ignore this email.</p>
+   <p>PrepPath will never ask for your IITK password.</p>
+   ```
+   Subject: `Your PrepPath code`. Leave no link in these templates.
+5. **Authentication > Rate Limits**: emails per hour is 30 with custom SMTP; enough for a pilot.
+6. Test it at once (step 5): send a code to your own IITK address and check that it arrives, including the spam folder. IIT Kanpur's mail server may delay or filter mail from a new sender.
+
+Why not the others (checked 2026-12-02, details in [evidence.md](evidence.md)): Resend needs a domain you own; Brevo (300 a day) and Mailjet (200 a day) can send from a single verified address, but a gmail.com address sent through their servers fails Google's sender checks (DMARC) and is likely to be filtered; SMTP2GO does not accept Gmail sign-ups. If Gmail does not deliver, the reliable fix is a cheap domain of your own with Brevo; that is a paid item, so it is your decision.
+
+## 4. Qdrant Cloud (the course index)
+
+1. Create a free account at cloud.qdrant.io (no credit card) and a free cluster. Copy its URL and an API key into `.env`:
+   ```
+   QDRANT_URL=https://<cluster>.cloud.qdrant.io:6333
+   QDRANT_API_KEY=...
+   ```
+   A free cluster is suspended after a week without use and deleted after four weeks if not reactivated. The deployed app's searches count as use.
+2. **(laptop)** See what would be uploaded. Nothing leaves the laptop:
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.upload_index run --course CE361
+   ```
+   Scanned and handwritten files (most likely students' notes, and textbook pages in Practice Problems 3 and 7) and files with privacy flags stay out by default. The report is `data/reports/CE361_cloud_upload.md`.
+3. **(laptop)** Only after the instructors' permission is confirmed (record it in [evidence.md](evidence.md)):
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.upload_index run --course CE361 --permission-confirmed
+   ```
+   Add `--include-scans` only once the writers of the handwritten notes agree. Run it again after re-indexing; it keeps the cloud copy equal to the selection.
+
+Close the chat app before uploading: only one program can open the local index at a time.
+
+## 5. Try login on the laptop
+
+1. **(laptop)** Remove `PREPPATH_NO_LOGIN` from `.env` and start the app:
+   ```powershell
+   .\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
+   ```
+2. Under **New account or forgot password**, enter your IITK username, get the code, set a PrepPath password. Then ask a friend who is **not** on the Supabase team to do the same: that proves custom SMTP works.
+3. **(laptop)** Put both test logins in `.env` (test accounts only, never another student's real password), then run the protection check:
+   ```
+   TEST_USER_1_EMAIL=<you>@iitk.ac.in
+   TEST_USER_1_PASSWORD=...
+   TEST_USER_2_EMAIL=<friend>@iitk.ac.in
+   TEST_USER_2_PASSWORD=...
+   ```
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.check_supabase run
+   ```
+   Every line must say PASS: visitors read nothing, student B cannot read or change student A's rows, the question count cannot be edited directly, and a non-IITK sign-up is refused. Remove the test passwords from `.env` afterwards, or change those accounts' passwords.
+
+## 6. Deploy on Streamlit Community Cloud
+
+1. Check the files for secrets, course material and student data, then commit and push to GitHub.
+2. At share.streamlit.io, sign in with GitHub and create an app from the repository: branch `main`, main file `streamlit_app.py`. Under **Advanced settings**, choose **Python 3.13** and paste the secrets:
+   ```toml
+   SUPABASE_URL = "https://<your-project>.supabase.co"
+   SUPABASE_PUBLISHABLE_KEY = "sb_publishable_..."
+   QDRANT_URL = "https://<cluster>.cloud.qdrant.io:6333"
+   QDRANT_API_KEY = "..."
+   ```
+   Add `GEMINI_API_KEY` only after the Gemini decision (and `LLM_ALLOWED = True` in `config.py`).
+3. The app installs `requirements.txt` (no parsing libraries) and downloads the three small search models on first start, which takes a few minutes. The free host has about 690 MB to 2.7 GB of memory; if the app restarts with a memory error, the models or the index need to be made smaller.
+4. Copy the app's address into Supabase **Authentication > URL Configuration > Site URL**.
+
+## 7. Check the deployed app
+
+- Log in as both test users; ask a few CE 361 questions; open a cited page in Drive.
+- Use **Report a problem** once and look for the row in Supabase (**Table Editor > reports**).
+- Then the 5-student test: note where they get stuck, and record a short backup demo video.
+
+## How the protection works
+
+- The app only ever holds the **publishable** key and the student's own login token. Every database call runs as that student, so row-level security decides what it can read or write.
+- The daily cap (`DAILY_MESSAGE_CAP`, 30 questions a day, India time) is counted by a database function; students cannot change their count.
+- Supabase's per-IP limits are shared by every student, because all requests come from the app's host. The app adds its own per-username limits: 5 wrong passwords or codes in 15 minutes, 3 code emails an hour. These live in the app's memory and reset when it restarts.
+- Supabase's own session time limits are paid features, so the app logs a student out after an hour without activity or 12 hours in all.
+- The chat itself is not stored. Reports keep the question, reply and sources the student chose to send; the error log never holds question text.

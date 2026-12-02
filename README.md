@@ -1,0 +1,39 @@
+# PrepPath
+
+Pick your course and exam date. Get a study plan, lessons, answers and practice from your course's own material.
+
+For IIT Kanpur students. The pilot course is CE 361, Engineering Hydrology.
+
+## Status
+
+Phase 0 (setup) is done. Phase 1 (Drive ingestion) is done for CE 361: 63 files fetched, hand-labelled and reviewed, 61 approved. Phase 2 (parsing, chunking and a local search index) is done: 712 pages in 795 chunks. Phase 3 (the doubt chat) is done: the app searches the course's pages, refuses questions the material does not cover and links each source page. Written answers come from Gemini (free tier), allowed by the owner on 2026-12-02, with a citation for every claim. Phase 4 (login and deployment) is built: IITK-only login with a separate PrepPath password, each student's data protected by the database, a daily question cap and a report button. Supabase login and email work; Qdrant Cloud and Streamlit hosting are being set up. No course material has been uploaded to a cloud index yet. Progress is tracked in [docs/plan.md](docs/plan.md).
+
+To fetch and review course material, see [docs/ingestion.md](docs/ingestion.md). To parse, index and inspect it, see [docs/indexing.md](docs/indexing.md). To use and evaluate the chat, see [docs/chat.md](docs/chat.md). To set up login and deploy, see [docs/deploy.md](docs/deploy.md).
+
+## Setup
+
+Follow [docs/setup.md](docs/setup.md). It needs Python 3.13.
+
+| File | Installs |
+|---|---|
+| `requirements.txt` | The deployed app |
+| `requirements-ingest.txt` | The app plus laptop-only ingestion and parsing |
+| `requirements-dev.txt` | The app plus testing tools |
+| `requirements-lock-windows.txt` | Record of the exact versions installed on Windows |
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `streamlit_app.py` | App entry point: the doubt chat |
+| `app/` | Streamlit screens |
+| `preppath/` | Core code and `config.py` |
+| `supabase/` | Database tables, data protection and sign-up rule (SQL) |
+| `scripts/` | Commands run on the laptop |
+| `tests/` | Tests |
+| `docs/` | Specification, plan, setup guide, evidence |
+| `data/` | Course links and downloaded material (not committed) |
+
+## Material and privacy
+
+Course material, credentials and student data are never committed to this repository.

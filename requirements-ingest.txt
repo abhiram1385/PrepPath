@@ -1,0 +1,11 @@
+# Laptop only: Drive ingestion, parsing and indexing.
+-r requirements.txt
+google-api-python-client==2.202.0
+google-auth-oauthlib==1.5.0
+google-auth==2.63.1
+docling==2.155.0
+pymupdf==2.2
+rapidocr==3.10.0  # used directly for handwritten and scanned files
+psutil==7.2.2  # memory figures in the model comparison
+python-docx==1.2.0
+python-pptx==1.0.2

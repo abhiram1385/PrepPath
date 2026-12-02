@@ -1,0 +1,71 @@
+# Doubt chat (Phase 3)
+
+The chat runs on your laptop, on the local search index from [indexing.md](indexing.md). Run commands from `C:\PrepPath`.
+
+## 1. Open the chat
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
+```
+
+Pick a course and type a doubt. For each question the app:
+
+1. rewrites a short follow-up ("and its units?") into a full question, using the last few messages;
+2. searches only that course's chunks: keyword and meaning search, merged by our own fusion, then re-ordered by a reranker;
+3. checks the best reranker score against `REFUSAL_THRESHOLDS` in `preppath/config.py`. Below it, the app says the material does not cover the question and lists the closest pages;
+4. otherwise asks the LLM to answer from the top 5 passages only, citing them as [1], [2]. Citations to passages that were not given are removed; an answer with no valid citation becomes a refusal;
+5. lists the cited pages with links to the file in Drive. Pages read by text recognition, or with equations and diagrams, come with a note to check the page.
+
+**Hint mode** (the toggle): the first reply is a hint; a button asks for the next step, then the full solution.
+
+### Answers are off for now
+
+`LLM_ALLOWED = True` in `preppath/config.py` since 2026-12-02, when the owner allowed Gemini (see [evidence.md](evidence.md)). Answers are written only when `GEMINI_API_KEY` is set; without it, or with `LLM_ALLOWED = False`, the app shows the pages that best match the question instead. Search, refusal and links work the same way.
+
+To switch answers on, after that decision:
+
+1. Put a free Gemini API key in `.env` as `GEMINI_API_KEY` (never commit `.env`).
+2. Set `LLM_ALLOWED = True`.
+
+The model is `LLM_MODEL` in `config.py`.
+
+## 2. Evaluate it
+
+Close the chat app first: only one program can open the local index at a time.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.evaluate_chat run --course CE361
+```
+
+It reads two question files in `data/eval/`:
+
+| File | Contents |
+|---|---|
+| `CE361_questions.csv` | Retrieval questions and the pages that answer them (also used by the model comparison) |
+| `CE361_answer_questions.csv` | Answerable questions (file, pages, key points of a good answer) and unanswerable ones (`answerable` = `no`) |
+
+Columns of the answer file: `question`, `answerable` (yes or no), `file` and `pages` (for yes), `also` (other correct places, `file @ pages` separated by `|`), `key_points`, `kind` (for example `near_miss`, `off_topic`, `misuse`), `notes`.
+
+Every question falls into a fixed half, "tune" or "report", decided by a hash of its text. The refusal threshold is chosen on the tune half; every figure in the report is from the report half.
+
+The report, `data/reports/CE361_chat_eval.md`, compares dense, hybrid, and hybrid + reranker search:
+
+| Measure | Meaning |
+|---|---|
+| Recall@5 | Share of questions with a right page among the top 5 passages |
+| MRR | Mean of 1 / rank of the first right passage |
+| Refusal threshold | Tuned on the tune half |
+| Refusal accuracy | Share of answer-set questions where answering or refusing was right |
+
+Copy the tuned threshold for the setup you use into `REFUSAL_THRESHOLDS`.
+
+### Faithfulness
+
+Only when the LLM is allowed: the run writes `data/eval/CE361_faithfulness.csv` with an answer to each answerable report-half question. Fill the `faithful` column with `yes` (every claim is supported by a cited page) or `no`, then run the command again: the report counts the grades. The file is never overwritten; move it away to generate new answers.
+
+## Limitations
+
+- The index is local. The deployed app has no index until Phase 4.
+- Equations in typed PDFs are not read as text (see [indexing.md](indexing.md)), so answers about a formula may cite the right page without quoting it.
+- Without the LLM there is no rewriting by the model: a short follow-up is joined to the previous question by a simple rule.
+- No login or daily limits yet (Phase 4).

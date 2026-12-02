@@ -1,0 +1,284 @@
+"""The doubt chat screen: ask about your course, get an answer that cites pages.
+
+Course text and answers are shown as plain text, never as Markdown or HTML, so
+nothing inside a document can add links or formatting to the page.
+
+With a `store` (Phase 4, logged-in students) each question first counts
+against the daily cap in the database, every reply has a report button, and
+errors are logged without the question text.
+"""
+
+import os
+import re
+from dataclasses import dataclass
+
+import streamlit as st
+
+from preppath import config
+from preppath.chat.chat import ANSWER, ERROR, PAGES, REFUSAL, Chat, Reply
+from preppath.chat.llm import LLMError
+from preppath.chat.prompt import HINT_LABELS
+from preppath.chat.search import RERANKED
+
+MARKDOWN_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+!|<>~$])")
+SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
+FULL_SOLUTION = max(HINT_LABELS)
+
+
+@dataclass
+class Engine:
+    searcher: object
+    llm: object | None
+    courses: set  # course codes that have chunks in the index
+
+
+def main(store=None) -> None:
+    st.title("PrepPath")
+    st.caption(
+        "Ask a doubt about your course. Answers come only from your course "
+        "material and cite the file and page they come from."
+    )
+    try:
+        engine = load_engine()
+    except Exception as error:  # Qdrant, model files or settings
+        if store is not None:
+            store.log_error("search_open", type(error).__name__)
+            st.error("The course search is not available right now. Try again in a few minutes.")
+        else:
+            st.error(
+                f"Could not open the search index: {error}. If the indexing command "
+                "is running, wait for it to finish, then reload this page."
+            )
+        return
+    # Courses in the index, plus (on the laptop) courses set up but not indexed yet.
+    codes = sorted(engine.courses | set(course_codes()))
+    if not codes:
+        st.info("No course material is available yet. See docs/ingestion.md.")
+        return
+    code = st.selectbox("Course", codes)
+    if code not in engine.courses:
+        st.info(f"{code} has no search index yet. Run: python -m scripts.index run --course {code}")
+        return
+    if engine.llm is None:
+        st.info(
+            "AI answers are switched off until the course material may be sent to "
+            "the AI service, so you get the best-matching pages instead."
+        )
+    hint_mode = st.toggle(
+        "Hint mode",
+        help="For problems: get a hint first, then the next step, then the full solution.",
+    )
+
+    messages = st.session_state.setdefault("messages", {}).setdefault(code, [])
+    for index, message in enumerate(messages):
+        show(message, last=index == len(messages) - 1, store=store, code=code, number=index)
+
+    usage = st.session_state.get("usage")
+    if usage is not None:
+        st.caption(f"{usage.used} of {usage.cap} questions used today.")
+    pending = st.session_state.pop("pending", None)  # set by a hint button
+    question = st.chat_input("Ask a doubt about this course",
+                             max_chars=config.MAX_QUESTION_CHARS)
+    if question and question.strip():
+        pending = (question.strip(), 1 if hint_mode else None)
+    if pending and allowed(store):
+        ask(engine, code, messages, *pending, store=store)
+        st.rerun()
+
+
+def allowed(store) -> bool:
+    """Counts the question against today's cap. The database decides."""
+    if store is None:
+        return True
+    from preppath.store import StoreError
+
+    try:
+        usage = store.use_message()
+    except StoreError as error:
+        st.error(str(error))
+        return False
+    st.session_state["usage"] = usage
+    if not usage.allowed:
+        st.warning(f"You have used all {usage.cap} questions for today. The limit "
+                   "resets at midnight (India time).")
+    return usage.allowed
+
+
+def llm_on() -> bool:
+    """Whether AI answers are on, without loading the models."""
+    return bool(config.LLM_ALLOWED and os.environ.get("GEMINI_API_KEY", "").strip())
+
+
+def course_codes() -> list[str]:
+    if not config.COURSES_FILE.is_file():
+        return []
+    from preppath.ingest.courses import load_courses
+
+    return sorted(load_courses(config.COURSES_FILE))
+
+
+@st.cache_resource(show_spinner="Loading the search models…")
+def load_engine() -> Engine:
+    """Opened once per server process and shared by every student: it holds
+    only the search models and the index connection, no student data.
+
+    Qdrant Cloud when QDRANT_URL is set (the deployed app), else the local
+    index on the laptop, which allows one process at a time.
+    """
+    from preppath.chat.llm import load_llm
+    from preppath.chat.search import Reranker, Searcher
+    from preppath.index import vector_index
+    from preppath.index.embed import FastEmbedder
+
+    config.load_env()
+    if os.environ.get("QDRANT_URL", "").strip():
+        settings = config.require_settings("search")
+        client = vector_index.open_cloud(settings["QDRANT_URL"], settings["QDRANT_API_KEY"])
+    else:
+        client = vector_index.open_local()
+    name = vector_index.collection_name(config.EMBEDDING_MODEL, config.SPARSE_MODEL)
+    courses = vector_index.course_codes(client, name)
+    searcher = Searcher(client, name, FastEmbedder(), Reranker())
+    return Engine(searcher, load_llm(), courses)
+
+
+class CachedSearch:
+    """Identical searches in the same course reuse results for a day. Search
+    results are course passages, the same for every student."""
+
+    def __init__(self, searcher):
+        self.searcher = searcher
+
+    def search(self, question, course_code, mode=RERANKED, limit=config.ANSWER_PASSAGES):
+        return _cached_search(self.searcher, question, course_code, mode, limit)
+
+
+@st.cache_data(ttl=config.SEARCH_CACHE_SECONDS, max_entries=config.SEARCH_CACHE_ENTRIES,
+               show_spinner=False)
+def _cached_search(_searcher, question, course_code, mode, limit):
+    return _searcher.search(question, course_code, mode, limit=limit)
+
+
+def ask(engine: Engine, code: str, messages: list, question: str, level: int | None,
+        store=None) -> None:
+    chat = Chat(CachedSearch(engine.searcher), code, engine.llm)
+    history = [(m["role"], m["text"]) for m in messages]
+    messages.append({"role": "student", "text": question, "label": HINT_LABELS.get(level)})
+    with st.chat_message("user"):
+        st.markdown(plain(question))
+    with st.chat_message("assistant"):
+        try:
+            with st.spinner("Searching your course material…"):
+                prepared = chat.prepare(question, history)
+        except Exception as error:  # Qdrant Cloud or the models failed
+            if store is not None:
+                store.log_error("search", type(error).__name__)
+            messages.append({"role": "assistant", "text": SEARCH_FAILED, "question": question,
+                             "level": level, "reply": Reply(ERROR, SEARCH_FAILED, [])})
+            return
+        box, raw = st.empty(), ""
+        try:
+            for piece in chat.stream(prepared, level):
+                raw += piece
+                box.markdown(plain(raw) + " ▌")
+            reply = chat.finish(prepared, raw)
+        except LLMError as error:
+            reply = Reply(ERROR, str(error), prepared.passages, prepared.search_query,
+                          prepared.support)
+            if store is not None:
+                store.log_error("llm", str(error))
+        box.empty()
+    messages.append({"role": "assistant", "text": reply.text, "reply": reply,
+                     "question": question, "level": level})
+
+
+SEARCH_FAILED = "Searching the course material failed. Try again in a minute."
+
+
+def show(message: dict, last: bool, store=None, code: str = "", number: int = 0) -> None:
+    if message["role"] == "student":
+        with st.chat_message("user"):
+            if message.get("label"):
+                st.caption(message["label"])
+            st.markdown(plain(message["text"]))
+        return
+    reply: Reply = message["reply"]
+    with st.chat_message("assistant"):
+        if reply.kind == ERROR:
+            st.error(reply.text)
+            return
+        if reply.kind == PAGES:
+            st.info(reply.text)
+        else:
+            st.markdown(plain(reply.text))
+        if reply.kind == ANSWER:
+            st.markdown("**Sources**")
+        elif reply.passages:
+            st.markdown("**Closest pages**" if reply.kind == REFUSAL else "**Matching pages**")
+        for number, passage in enumerate(reply.passages, start=1):
+            st.markdown(f"\\[{number}\\] {source_line(passage)}")
+            if reply.kind == PAGES:
+                st.text(excerpt(passage.text))
+        if reply.check_pages:
+            pages = "; ".join(plain(p.source) for p in reply.check_pages)
+            st.warning(
+                f"Check the original page: {pages}. It was read by text recognition "
+                "or has little text, so equations and diagrams may be wrong or missing."
+            )
+        elif reply.kind == ANSWER:
+            st.caption("Equations and diagrams are not always captured as text: "
+                       "open the page to see them.")
+        level = message.get("level")
+        if last and reply.kind == ANSWER and level and level < FULL_SOLUTION:
+            following = level + 1
+            st.button(
+                HINT_LABELS[following],
+                on_click=st.session_state.update,
+                kwargs={"pending": (message["question"], following)},
+            )
+        if store is not None:
+            report_button(store, code, message, number)
+
+
+def report_button(store, code: str, message: dict, number: int) -> None:
+    """Lets the student flag a wrong or unhelpful reply for the owner to read."""
+    if message.get("reported"):
+        st.caption("Reported. Thank you.")
+        return
+    with st.popover("Report a problem"):
+        with st.form(f"report_{number}"):
+            note = st.text_area("What is wrong? (optional)",
+                                max_chars=config.REPORT_NOTE_MAX_CHARS)
+            sent = st.form_submit_button("Send report")
+        st.caption("The report holds this question, the reply and its sources.")
+    if not sent:
+        return
+    from preppath.store import StoreError
+
+    reply: Reply = message["reply"]
+    sources = "; ".join(p.source for p in reply.passages)
+    try:
+        store.save_report(code, message.get("question", ""), f"[{reply.kind}] {reply.text}",
+                          sources, note)
+    except StoreError as error:
+        st.error(str(error))
+        return
+    message["reported"] = True
+    st.rerun()
+
+
+def source_line(passage) -> str:
+    line = plain(passage.source)
+    if SAFE_ID.fullmatch(passage.drive_id or ""):
+        line += f" · [open in Drive]({passage.link})"
+    return line
+
+
+def excerpt(text: str, limit: int = 300) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " …"
+
+
+def plain(text: str) -> str:
+    """Escape Markdown, so text is shown exactly as written."""
+    return MARKDOWN_SPECIAL.sub(r"\\\1", text)

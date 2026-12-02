@@ -1,0 +1,123 @@
+"""The real check needs Supabase; here it runs against stand-in databases to
+show that it catches leaks and passes a database that refuses them."""
+
+import types
+import unittest
+
+from scripts import check_supabase
+
+USERS = [("aaaa24@iitk.ac.in", "pw a"), ("bbbb24@iitk.ac.in", "pw b")]
+
+
+class Refused(Exception):
+    pass
+
+
+class Chain:
+    def __init__(self, db, me, table=None, action=None):
+        self.db, self.me, self.table, self.action, self.filters = db, me, table, action, {}
+
+    def select(self, *args):
+        self.action = "select"
+        return self
+
+    def insert(self, row, **kwargs):
+        self.action, self.row = "insert", row
+        return self
+
+    def upsert(self, row, **kwargs):
+        self.action, self.row = "upsert", row
+        return self
+
+    def update(self, row):
+        self.action, self.row = "update", row
+        return self
+
+    def eq(self, column, value):
+        self.filters[column] = value
+        return self
+
+    def execute(self):
+        return types.SimpleNamespace(data=self.db.handle(self))
+
+
+class Leaky:
+    """Lets everyone do everything: every check should fail."""
+
+    def handle(self, query):
+        if query.action == "rpc":
+            return [{"allowed": True, "used": 1, "cap": 30}]
+        if query.action == "select":
+            return [{"user_id": "someone-else"}]
+        return [{"user_id": "someone-else"}]
+
+
+class Strict:
+    """Behaves like the migration: own rows only, visitors get nothing."""
+
+    def handle(self, query):
+        me, action = query.me, query.action
+        if action == "rpc":
+            if me is None:
+                raise Refused()
+            return [{"allowed": True, "used": 1, "cap": 30}]
+        if me is None:
+            if action == "select":
+                return []
+            raise Refused()
+        if query.table == "errors" and action == "select":
+            raise Refused()
+        if query.table == "usage" and action != "select":
+            raise Refused()
+        if action == "select":
+            return [{"user_id": me}]
+        if action == "insert" and query.row.get("user_id", me) != me:
+            raise Refused()
+        if action == "update":
+            if query.filters.get("user_id") != me:
+                return []
+            if query.row.get("username") and query.row["username"] != me.split("@")[0]:
+                raise Refused()
+        return [{"user_id": me}]
+
+
+def factory(db):
+    def make():
+        client = types.SimpleNamespace(me=None)
+
+        def sign_in(credentials):
+            client.me = credentials["email"]
+            return types.SimpleNamespace(user=types.SimpleNamespace(id=client.me))
+
+        def otp(credentials):
+            if isinstance(db, Strict):
+                raise Refused()
+
+        client.auth = types.SimpleNamespace(sign_in_with_password=sign_in,
+                                            sign_in_with_otp=otp, sign_out=lambda: None)
+        client.table = lambda name: Chain(db, client.me, name)
+        client.rpc = lambda name: Chain(db, client.me, name, "rpc")
+        return client
+    return make
+
+
+class CheckTest(unittest.TestCase):
+    def test_a_database_that_refuses_passes(self):
+        checks = check_supabase.run_checks(factory(Strict()), USERS)
+        self.assertEqual([c.name for c in checks if not c.passed], [])
+        self.assertGreaterEqual(len(checks), 14)
+
+    def test_leaks_are_reported(self):
+        checks = check_supabase.run_checks(factory(Leaky()), USERS)
+        failed = {c.name for c in checks if not c.passed}
+        for name in ("a visitor who is not logged in reads no reports",
+                     "a visitor cannot count a question",
+                     "sign-up with a non-IITK address is refused by the hook",
+                     "student B reads only their own reports",
+                     "student B cannot add a report as student A",
+                     "students cannot change their question count directly"):
+            self.assertIn(name, failed)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,135 @@
+"""Check the real Supabase project's protections with two test accounts (Phase 4).
+
+    python -m scripts.check_supabase run
+
+Needs in .env: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and two accounts made
+through the app's sign-up: TEST_USER_1_EMAIL / TEST_USER_1_PASSWORD and
+TEST_USER_2_EMAIL / TEST_USER_2_PASSWORD. One of them should not be a member of
+the Supabase project team. These are test accounts: never put a real
+student's password here.
+
+Each check prints PASS or FAIL. It writes one report and one question count
+for each test account, labelled as a check.
+"""
+
+import argparse
+import os
+import sys
+import uuid
+from dataclasses import dataclass
+
+from preppath import config
+
+TABLES = ("students", "usage", "reports", "errors")
+HOOK_PROBE = "preppath-hook-check-{}@example.com"
+
+
+@dataclass
+class Check:
+    name: str
+    passed: bool
+    detail: str = ""
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check Supabase row-level security")
+    parser.add_argument("command", choices=("run",))
+    parser.parse_args(argv)
+    config.load_env()
+    try:
+        settings = config.require_settings("database")
+        users = [(os.environ[f"TEST_USER_{n}_EMAIL"], os.environ[f"TEST_USER_{n}_PASSWORD"])
+                 for n in (1, 2)]
+    except (config.MissingSettingsError, KeyError) as error:
+        print(f"Stopped: missing setting {error}. See the script's description.", file=sys.stderr)
+        return 1
+    from supabase import create_client
+
+    def client():
+        return create_client(settings["SUPABASE_URL"], settings["SUPABASE_PUBLISHABLE_KEY"])
+
+    checks = run_checks(client, users)
+    for check in checks:
+        print(f"{'PASS' if check.passed else 'FAIL'}  {check.name}"
+              + (f": {check.detail}" if check.detail else ""))
+    failed = sum(not c.passed for c in checks)
+    print(f"\n{len(checks) - failed} passed, {failed} failed.")
+    return 1 if failed else 0
+
+
+def run_checks(make_client, users) -> list[Check]:
+    checks = []
+    visitor = make_client()
+    for table in TABLES:
+        rows, error = _select(visitor, table)
+        checks.append(Check(f"a visitor who is not logged in reads no {table}",
+                            not rows, error or f"{len(rows)} rows"))
+    checks.append(_fails("a visitor cannot count a question",
+                         lambda: visitor.rpc("use_message").execute()))
+
+    probe = HOOK_PROBE.format(uuid.uuid4().hex[:8])
+    checks.append(_fails(
+        "sign-up with a non-IITK address is refused by the hook",
+        lambda: visitor.auth.sign_in_with_otp({"email": probe,
+                                               "options": {"should_create_user": True}}),
+        f"if this fails, delete the account {probe} in Supabase and enable the hook"))
+
+    (email_a, password_a), (email_b, password_b) = users
+    a, b = make_client(), make_client()
+    user_a = a.auth.sign_in_with_password({"email": email_a, "password": password_a}).user
+    user_b = b.auth.sign_in_with_password({"email": email_b, "password": password_b}).user
+    name_a, name_b = email_a.split("@")[0], email_b.split("@")[0]
+
+    a.table("students").upsert({"username": name_a}, on_conflict="user_id").execute()
+    b.table("students").upsert({"username": name_b}, on_conflict="user_id").execute()
+    usage = a.rpc("use_message").execute().data[0]
+    checks.append(Check("a student can count a question", bool(usage["allowed"]),
+                        f"{usage['used']} of {usage['cap']} today"))
+    a.table("reports").insert({"course_code": "CHECK", "question": "security check",
+                               "reply": "security check"}).execute()
+
+    for table in ("students", "usage", "reports"):
+        rows, error = _select(b, table)
+        others = [r for r in rows if r.get("user_id") != user_b.id]
+        checks.append(Check(f"student B reads only their own {table}", not others and not error,
+                            error or f"{len(others)} rows of others"))
+    rows, error = _select(b, "errors")
+    checks.append(Check("students cannot read the error log", not rows,
+                        error or f"{len(rows)} rows"))
+
+    checks.append(_fails("student B cannot add a report as student A",
+                         lambda: b.table("reports").insert({
+                             "user_id": user_a.id, "course_code": "CHECK",
+                             "question": "x", "reply": "x"}).execute()))
+    checks.append(_fails("student B cannot take student A's username",
+                         lambda: b.table("students").update({"username": name_a})
+                         .eq("user_id", user_b.id).execute()))
+    changed = (b.table("students").update({"username": name_b})
+               .eq("user_id", user_a.id).execute().data)
+    checks.append(Check("student B cannot change student A's row", not changed,
+                        f"{len(changed or [])} rows changed"))
+    checks.append(_fails("students cannot change their question count directly",
+                         lambda: b.table("usage").update({"messages": 0})
+                         .eq("user_id", user_b.id).execute()))
+    for session in (a, b):
+        session.auth.sign_out()
+    return checks
+
+
+def _select(client, table):
+    try:
+        return client.table(table).select("*").execute().data or [], ""
+    except Exception as error:  # refused outright: also a pass for these checks
+        return [], f"refused ({type(error).__name__})"
+
+
+def _fails(name, call, hint="") -> Check:
+    try:
+        call()
+    except Exception as error:
+        return Check(name, True, f"refused ({type(error).__name__})")
+    return Check(name, False, hint or "it was allowed")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

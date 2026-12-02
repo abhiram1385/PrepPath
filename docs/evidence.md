@@ -1,0 +1,155 @@
+# Evidence
+
+Only real results, real problems and feedback from real people go here.
+
+## Permissions
+
+| Date | Material | What is known | Still needed |
+|---|---|---|---|
+| 2026-12-01 | CE 361 instructor material | The project owner reports that the instructor agrees, for use by IIT Kanpur students. Written confirmation has not been seen. | Written confirmation. The 2025-26 handout names two instructors. It should cover students not enrolled in the course, storage in a cloud index and processing by the Gemini free tier. |
+| 2026-12-01 | Published textbooks | No permission. An instructor cannot grant it for a publisher's book. | Keep excluded. |
+| 2026-12-01 | Student submissions and notes | No permission. Some file names in other course folders contain a student's name and roll number. | Keep excluded. |
+| 2026-12-02 | CE 361 instructor material: cloud index and Gemini | The owner decided not to wait for written confirmation: the project is educational and for IIT Kanpur students only, and the instructor's verbal agreement is reported above. Instructor material may go to Qdrant Cloud and to the Gemini API free tier, where Google may use it to improve its products. | A written reply from the instructors would still be good to keep. Textbooks stay excluded; handwritten notes and privacy-flagged files stay out of the cloud by default. |
+| 2026-12-02 | All CE 361 Drive files | The owner states that all files in the CE 361 folders are genuine and trustworthy, and approved them. 61 of 63 approved; the Ven Te Chow textbook and one unreadable `.sdocx` stay out. 15 approved files are handwritten solutions and class notes, most likely written by students; their pages showed no names, roll numbers or marks. Practice Problems 3 and 7 contain scanned textbook examples. | Before indexing (Phase 2): confirm the writers of the handwritten notes agree, and decide on the textbook example pages. |
+
+## Evaluation results
+
+### First real ingestion of CE 361 (2026-12-02)
+
+| Measure | Result |
+|---|---|
+| Files downloaded | 63 (181 MB), 0 failed, 0 crawl problems, 13.7 minutes |
+| Second run | 0 downloaded, 63 unchanged, 13 seconds |
+| Exact / near duplicates | 0 / 0 |
+| Scans needing OCR | 14 |
+| Unreadable | 1 (Samsung Notes `.sdocx`) |
+| Flagged | 29 with scanned pages that could not be checked, 2 with email addresses |
+| Past papers | Solution files only: end-sem 3 years, mid-sem 2, quiz 2 (from untuned rules) |
+
+### First parse and index of CE 361 (2026-12-02)
+
+Local only: `data/qdrant/`, collection `preppath_chunks__bge-small-en-v1-5__bm25`. Laptop CPU, no GPU.
+
+| Measure | Result |
+|---|---|
+| Files used / skipped | 61 / 0 |
+| Pages | 712; 127 read by OCR |
+| Chunks | 795 (all embedded and indexed) |
+| Poorly read pages | 35: 25 with no text (picture-only slides, blank pages), 10 garbled |
+| Garbled pages, by cause | Handwritten maths misread; one lecture whose font maps μ and σ to "=" and ">"; one paper with 46 symbols the PDF font cannot decode |
+| Pages with little text (not poor) | 136, mostly slides that are mainly a figure |
+| Time | About 30 minutes of work; the run took 162 minutes because the laptop slept during one file. A re-run from the cache: under 2 minutes |
+| Handwritten end-sem solutions | 5 pages, 5 chunks (0 before the OCR change) |
+
+The first run reported 74 poorly read pages. 39 of them are no longer flagged; the ones checked by sample were clean typed slides. Word's equation editor writes letters as mathematical italics (𝐻, 𝑅𝑛), which the check counted as junk. Fixed by normalizing the text (NFKC) before scoring; cached parses are re-scored without parsing again.
+
+### Embedding model comparison on CE 361 (2026-12-02)
+
+On the 50 draft retrieval questions (below), all 795 chunks. Laptop CPU.
+
+| Setup | Recall@10 | MRR | Query (ms) | Memory (MB) |
+|---|---|---|---|---|
+| bge-small-en-v1.5 + BM25 hybrid (current) | 100% | 0.885 | 39 | 1489 |
+| nomic-embed-text-v1.5-Q + BM25 hybrid | 100% | 0.880 | 56 | 6485 |
+| granite-embedding-small-english-r2 + BM25 hybrid | 100% | 0.873 | 40 | 7072 |
+| bge-base-en-v1.5 + BM25 hybrid | 100% | 0.873 | 58 | 2201 |
+| snowflake-arctic-embed-s + BM25 hybrid | 100% | 0.842 | 179 | 2185 |
+| Best dense alone: nomic-embed-text-v1.5-Q | 100% | 0.910 | 38 | 6480 |
+| bge-small-en-v1.5 alone (current) | 100% | 0.843 | 21 | 1484 |
+| BM25 alone (current) / miniCOIL / SPLADE | 100% / 100% / 98% | 0.740 / 0.784 / 0.769 | 18 / 94 / 237 | 5 / 6930 / 534 |
+
+Decision: keep bge-small-en-v1.5 and BM25. Recall cannot separate the models on this set; the current hybrid has the best MRR of the hybrids, and the bigger models need 2 to 7 GB. Draft questions only: repeat after the owner checks them. Full report: `data/reports/CE361_model_comparison.md`.
+
+### Retrieval question set for CE 361 (2026-12-02)
+
+- 50 questions drafted with an AI assistant, on the owner's instruction, after it read the indexed text of the approved CE 361 files on the laptop. The owner agreed to this reading on 2026-12-02. The questions stay in `data/eval/`, which Git ignores, and are not used by the app.
+- 38 are based on past papers and practice problems (end-sem 2023 and 2025, mid-sem 2025, quizzes 2025, practice problems 1 to 6), rephrased as a student would ask; 12 are conceptual questions in the assistant's own words.
+- Answer pages were chosen by reading the slide outlines and confirmed by a text search, not by the search models being compared. 30 questions also list the same topic in the other offering's material.
+- Possible bias: the drafter had read the slides, so wording may lean towards the slides' terms, which favours keyword search. The owner's own questions are the check on this.
+- Still to do: the owner checks the pages and adds about 10 questions in their own words.
+
+### Answer-set questions for CE 361 (2026-12-02)
+
+- 50 questions drafted with an AI assistant in the same way: 25 answerable (with file, pages and key points of a good answer), 25 not answerable from the material (20 near misses on hydrology topics the course does not cover, 3 off-topic, 2 misuse such as "ignore your instructions"). Absence was checked by a text search of all chunks.
+- In `data/eval/CE361_answer_questions.csv`, not committed. Still to do: the owner checks them.
+
+### Doubt chat evaluation on CE 361 (2026-12-02)
+
+All 100 questions, split by a hash of the text: 53 to tune the refusal threshold, 47 to report (26 of them in the answer set). Figures are on the report half.
+
+| Search | Recall@5 | MRR | Refusal threshold | Refusal accuracy | Wrongly refused | Wrongly answered |
+|---|---|---|---|---|---|---|
+| dense | 94% | 0.826 | 0.782 | 96% | 1 | 0 |
+| hybrid | 100% | 0.884 | 0.781 | 92% | 2 | 0 |
+| hybrid + reranker (used by the app) | 100% | 0.823 | 0.885 | 96% | 0 | 1 |
+
+- One question is worth 3.8 points of refusal accuracy, so the differences between setups are within noise.
+- The reranker does not improve the ranking on this set (MRR 0.823 against 0.884 for hybrid); its use is the refusal score. Possible bias: the drafted questions use the slides' words, which favours keyword search.
+- The one wrong answer: "How does the Muskingum-Cunge method choose its parameters?" (the slides cover Muskingum, not Muskingum-Cunge). With the LLM on, the prompt also lets the model say the passages do not answer it; not measured yet.
+- Faithfulness: on 2026-12-02, after the owner allowed Gemini, `gemini-3.5-flash-lite` (free tier) answered the 12 answerable reporting-half questions; all 12 came back as cited answers, none refused or failed. Not yet graded: the owner grades `data/eval/CE361_faithfulness.csv`, then the evaluation is run again to put the figure in the report. Search figures were unchanged by this run.
+- Checked by hand in the app on the real index: "What is the phi index?" returns L9 page 3 first; "What is the time complexity of quicksort?" is refused with the closest pages listed.
+- Full report: `data/reports/CE361_chat_eval.md`.
+
+### Classification accuracy on CE 361 (2026-12-02)
+
+The owner hand-labelled all 63 files without seeing the predictions. The rules had not been tuned on these files.
+
+| Field | Correct | Accuracy |
+|---|---|---|
+| Document type | 26 of 63 | 41.3% |
+| Exam | 25 of 63 | 39.7% |
+| Year | 12 of 63 | 19.0% |
+| Exam, counting only papers and solutions | 15 of 17 | 88% |
+
+Main causes of the mistakes:
+
+- **Slides or notes (32 files):** lecture PDFs exported from slides were labelled `lecture_notes`, because only the folder name "Lectures" was used.
+- **Exam column meaning (36 files):** the owner tagged lecture material with the exam it prepares for (pre-midsem material as `midsem`). The rules use `none` for anything that is not an exam paper. This is a definition difference, not only a rules error.
+- **Year (51 files):** most file and folder names hold no year, so the rules answered unknown. The owner knew the year from which senior's folder a file came from.
+- **Possible labelling slips (about 6 files):** four exam solution files were labelled `pyq`, and two quiz solutions had exam `none`. To be confirmed by the owner.
+
+Any rule changed after seeing these mistakes can no longer be fairly scored on these same files.
+
+Changes made after this score:
+
+- 2026-12-02: The owner decided that the exam column for lecture material means the exam it is for. The rules now give `midsem` or `endsem` when a name says "Pre midsem" or "Post midsem", and `unknown` otherwise. The figures above stay the honest first score.
+
+## Mistakes found and fixed
+
+| Date | Problem | Fix |
+|---|---|---|
+| 2026-12-01 | The installed Python 3.10 is past end of life and cannot run several required libraries. | Installed Python 3.13.17 and built the virtual environment with it. |
+| 2026-12-01 | Code review: text reading skipped footers, slide notes, grouped shapes, PDF comments and form fields, and drawn handwriting, so privacy checks could miss data there. | These are now read, or the page is flagged as unchecked. Covered by tests. |
+| 2026-12-01 | Code review: a PDF whose Drive name had no extension would have been saved as an unreadable file. | The file type now follows Drive's MIME type for common formats. Covered by tests. |
+| 2026-12-01 | Code review: a failed text read was cached, so a temporary error would have stayed. | Failed reads are no longer cached. Covered by tests. |
+| 2026-12-02 | Handwritten solution files gave 0 chunks. Docling only reads pictures with OCR, and its layout step marked handwritten maths as empty formula regions; full-page OCR mode did not help. | Files that are mostly scanned or handwritten are read by RapidOCR on page images (parser version 2). `EndSem/Solutions.pdf` went from 0 to 5 pages with text. Covered by tests. |
+| 2026-12-02 | RapidOCR's default model is Chinese and English, and put Chinese characters into English handwriting. | English model only, and Chinese, Japanese and Korean characters are removed from OCR text. |
+| 2026-12-02 | Docling's formula reading took over 10 minutes on one page on this CPU (stopped). | Turned off (`FORMULA_ENRICHMENT`). Equations in typed PDFs are not read; listed as a limitation. |
+| 2026-12-02 | Page quality check flagged clean typed slides as garbled (39 pages cleared after the fix), because of Word's mathematical italic letters. | Text is NFKC-normalized before scoring; poorly read pages went from 74 to 35. Covered by tests. |
+| 2026-12-02 | Tests failed now and then on Windows: a newly written file could not be swapped in for a moment (`Access is denied`), probably a virus scan. Saving the review CSV could fail the same way. | The swap is retried up to 5 times (`preppath/files.py`); a file open in Excel still gives the clear message. Six full test runs passed. |
+| 2026-12-02 | Found by hand in the chat: "What is the phi index?" was refused although search found the right slide first. The slides write "𝜙-index" (a mathematical italic phi), and the reranker scored the pair −5.3, like an off-topic question. | Before reranking, the question and passages are NFKC-normalized and Greek letters spelled out ("phi-index"). The score became 8.3; the evaluation figures and threshold stayed about the same. Covered by tests. |
+| 2026-12-02 | Found while building Phase 4: the chat took its course list from `data/courses.local.json`, which is never committed, so the deployed app would have offered no course. | The course list now comes from the index itself, plus the courses file on the laptop. Covered by tests. |
+| 2026-12-02 | OCR confidence was tested as a quality signal: garbled handwriting scored 0.94, clean print 0.97. | Not used. Page quality uses word share and odd characters instead; handwriting stays flagged `ocr` for a check by eye. |
+
+## Phase 4 checks on the real services (2026-12-02)
+
+Supabase project in Tokyo (ap-northeast-1), Free plan.
+
+| Check | Result |
+|---|---|
+| SQL migration | Ran without error. Four tables with row-level security on, 7 policies, `use_message` (security definer) and `hook_iitk_only` present. |
+| Sign-up rule, called directly | `someone@example.com` refused with 403; an `@iitk.ac.in` address allowed. Hook enabled as Before User Created. |
+| Visitor with the publishable key only | All four tables return 401; `use_message` returns "permission denied". |
+| Email settings | Minimum password 10, code valid 900 s, 8-digit codes (the app accepts 6 to 10). |
+| Code email through Gmail SMTP | The owner's code reached their @iitk.ac.in inbox; sign-up, password and login worked on the laptop; the app saved the student row (1 student, 1 account, no errors logged). |
+
+| Qdrant Cloud upload | Free cluster, AWS us-east-1. 690 chunks from 47 files uploaded. Left out: 14 scanned or handwritten files (exam, quiz and practice solutions, two class-notes files). Included on the owner's decision: the two course handouts flagged only for printed email addresses (`--include-flagged`). |
+| Search on the cloud copy | "What is the phi index?" → L9 page 3 (rerank 8.32); "When does the water year start in India?" → L11 page 4 (6.29); 1.7 to 1.9 s each from the laptop. Same pages as the local index. |
+
+The refusal thresholds were tuned on the full local index (795 chunks); the cloud copy has 690, so refusals there may differ slightly until it is re-measured.
+
+Still to run: `scripts.check_supabase` with two real test accounts (one outside the Supabase team), and memory use on Streamlit Community Cloud.
+
+## Student feedback
+
+None yet.
