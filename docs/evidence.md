@@ -149,6 +149,7 @@ Supabase project in Tokyo (ap-northeast-1), Free plan.
 | Deployment (2026-12-02) | Streamlit Community Cloud from the private GitHub repository, Python 3.13, five secrets (Supabase, Qdrant, Gemini). The login screen loaded, so the Supabase settings were read. Supabase Site URL set to the app address and checked after a reload. |
 | Login limit on the deployed app | Five wrong-password tries reached Supabase from the app (logged as `invalid_credentials`); the app's own per-username limit then made that username wait, as designed. |
 | Cited answer on the deployed app (2026-12-03) | The owner logged in and asked "what is the return period": a Gemini answer from the cloud index citing L15 page 2 and L3 & L4 page 16, with Drive links. |
+| Outsider attempt on the deployed app (2026-12-03) | A family member tried a gmail.com address: the app refused it in the form, and no request reached Supabase (none in the auth log). A made-up IITK-style username then passed the format check, so Supabase created an unconfirmed account and emailed a code to that @iitk.ac.in address; a made-up code did not log in. The owner had the unconfirmed account deleted; only the owner's account remains. Known property of email-code sign-up: anyone can ask for a code for any IITK address, but only that inbox can use it; code emails are limited per username. |
 
 The refusal thresholds were tuned on the full local index (795 chunks); the cloud copy has 690, so refusals there may differ slightly until it is re-measured.
 
