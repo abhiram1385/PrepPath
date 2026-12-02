@@ -92,14 +92,14 @@ Close the chat app before uploading: only one program can open the local index a
 ## 6. Deploy on Streamlit Community Cloud
 
 1. Check the files for secrets, course material and student data, then commit and push to GitHub.
-2. At share.streamlit.io, sign in with GitHub and create an app from the repository: branch `main`, main file `streamlit_app.py`. Under **Advanced settings**, choose **Python 3.13** and paste the secrets:
+2. At share.streamlit.io, sign in with GitHub. For a private repository, first allow private repositories: your username (upper left) > **Settings** > **Linked accounts** > **Source control** > **Connect here**, then reload. Create an app from the repository: branch `main`, main file `streamlit_app.py`. Under **Advanced settings**, choose **Python 3.13** (the form may offer a newer default) and paste the secrets (taking a screenshot replaces the clipboard, so paste first):
    ```toml
    SUPABASE_URL = "https://<your-project>.supabase.co"
    SUPABASE_PUBLISHABLE_KEY = "sb_publishable_..."
    QDRANT_URL = "https://<cluster>.cloud.qdrant.io:6333"
    QDRANT_API_KEY = "..."
    ```
-   Add `GEMINI_API_KEY` only after the Gemini decision (and `LLM_ALLOWED = True` in `config.py`).
+   Add `GEMINI_API_KEY = "..."` as well: Gemini is allowed (`LLM_ALLOWED = True` in `config.py`).
 3. The app installs `requirements.txt` (no parsing libraries) and downloads the three small search models on first start, which takes a few minutes. The free host has about 690 MB to 2.7 GB of memory; if the app restarts with a memory error, the models or the index need to be made smaller.
 4. Copy the app's address into Supabase **Authentication > URL Configuration > Site URL**.
 

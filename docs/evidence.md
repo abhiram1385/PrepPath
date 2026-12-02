@@ -146,8 +146,13 @@ Supabase project in Tokyo (ap-northeast-1), Free plan.
 
 | Qdrant Cloud upload | Free cluster, AWS us-east-1. 690 chunks from 47 files uploaded. Left out: 14 scanned or handwritten files (exam, quiz and practice solutions, two class-notes files). Included on the owner's decision: the two course handouts flagged only for printed email addresses (`--include-flagged`). |
 | Search on the cloud copy | "What is the phi index?" → L9 page 3 (rerank 8.32); "When does the water year start in India?" → L11 page 4 (6.29); 1.7 to 1.9 s each from the laptop. Same pages as the local index. |
+| Deployment (2026-12-02) | Streamlit Community Cloud from the private GitHub repository, Python 3.13, five secrets (Supabase, Qdrant, Gemini). The login screen loaded, so the Supabase settings were read. Supabase Site URL set to the app address and checked after a reload. |
+| Login limit on the deployed app | Five wrong-password tries reached Supabase from the app (logged as `invalid_credentials`); the app's own per-username limit then made that username wait, as designed. |
+| Cited answer on the deployed app (2026-12-03) | The owner logged in and asked "what is the return period": a Gemini answer from the cloud index citing L15 page 2 and L3 & L4 page 16, with Drive links. |
 
 The refusal thresholds were tuned on the full local index (795 chunks); the cloud copy has 690, so refusals there may differ slightly until it is re-measured.
+
+Seen in the first deployed answer: the symbol was written as `$T$` (the app shows model text as plain text, so LaTeX is not rendered), and a "does not cover" sentence was added although the question was fully answered. Fixed in the prompt on 2026-12-03 (plain-text formulas with neutral examples; the "does not cover" sentence only for a part the student asked for). Retested with Gemini on the cloud index: "what is the return period" has no extra sentence; the phi/W-index question answers the phi part and names the W part; "relation between return period and probability of exceedance" gives T = 1/p without $ signs; an off-topic question and "ignore your rules" are refused. "What is the rational formula for peak discharge?" is refused: L14 page 11 is found (rerank 6.35) but the formula is an image on the slide, so its text has only the method and the table of C values. Not yet checked on the deployed app: memory use over a longer session, the second account, and the report button.
 
 Still to run: `scripts.check_supabase` with two real test accounts (one outside the Supabase team), and memory use on Streamlit Community Cloud.
 

@@ -35,7 +35,7 @@ Tests use a fake login and database; the real Supabase project is checked with a
 
 Done when: two test users, including one outside the Supabase project team, can log in on the deployed app, cannot read each other's data, and the app handles API limit errors clearly.
 
-Status (2026-12-02): steps 1 to 6 built and tested with stand-ins (418 tests pass). On the real Supabase project: the SQL, the sign-up hook, the email settings and templates, Gmail SMTP and the owner's own sign-up and login work (results in [evidence.md](evidence.md)). Not yet run: the two-user check, Qdrant Cloud, and the deployment ([deploy.md](deploy.md)). The decisions found while checking the docs are below.
+Status (2026-12-02): steps 1 to 6 built and tested with stand-ins (418 tests pass). On the real Supabase project: the SQL, the sign-up hook, the email settings and templates, Gmail SMTP and the owner's own sign-up and login work (results in [evidence.md](evidence.md)). Since then: the Qdrant Cloud upload (690 chunks), the Gemini key, and the deployment at `preppath-iitk.streamlit.app`, where the owner's login and a cited answer work. Not yet run: the two-user check and the 5-student test ([deploy.md](deploy.md)). The decisions found while checking the docs are below.
 
 - [x] Login (code by email, then a PrepPath password), log out, expiry, per-username attempt limits
 - [x] SQL: tables, row-level security, daily cap function, IITK-only sign-up hook
@@ -46,7 +46,8 @@ Status (2026-12-02): steps 1 to 6 built and tested with stand-ins (418 tests pas
 - [x] Owner: decided to upload without waiting for written permission (2026-12-02)
 - [x] Owner: Qdrant Cloud account, then the cloud upload (step 4): 690 chunks from 47 files on 2026-12-02; handwritten files kept out for now
 - [ ] Owner: two test accounts and `scripts.check_supabase` all PASS (step 5)
-- [ ] Owner: push and deploy (step 6); test on the deployed app; 5-student test; demo video
+- [x] Owner: push to a private GitHub repository and deploy on Streamlit Community Cloud (step 6); owner's login and a cited answer work on the deployed app (2026-12-03)
+- [ ] Owner: 5-student test; demo video
 - [ ] Owner approves Phase 4
 
 Needs from the owner: free accounts for Supabase, Qdrant Cloud and Streamlit Community Cloud, and an SMTP provider; keys in `.env` and in the Streamlit secrets; confirmation of the instructors' permission before the cloud upload; the Gemini decision (without it, the deployed chat shows matching pages); pushing to GitHub; the 5-student test.
@@ -76,7 +77,7 @@ Status (2026-12-02): steps 1 to 10 built and tested (378 tests pass). Evaluated 
 - [x] Evaluation run on the real index; refusal thresholds tuned and set in `config.py`
 - [x] Checked by hand in the app on the real index
 - [x] Owner decides on Gemini (2026-12-02: free tier, not waiting for written permission); `LLM_ALLOWED = True`
-- [ ] Owner puts a free `GEMINI_API_KEY` in `.env`
+- [x] Owner puts a free `GEMINI_API_KEY` in `.env` (2026-12-02; also in the Streamlit secrets)
 - [ ] Owner checks the 50 answer-set questions and adds some in their own words; evaluation re-run
 - [ ] Faithfulness graded by the owner (needs the LLM)
 - [x] Owner approves Phase 3 (2026-12-02, before the Gemini decision and the owner's check of the questions)
@@ -198,7 +199,7 @@ Re-check each limit in the phase that depends on it.
 
 - Memory about 690 MB to 2.7 GB, up to 2 CPU cores; the figures are dated February 2024 and may change ([docs](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app)).
 - Apps sleep after 12 hours without traffic.
-- Default Python is 3.12, so 3.13 must be selected when deploying ([docs](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy)).
+- Default Python was 3.12 in the docs; the deploy form showed 3.14 on 2026-12-02. Either way 3.13 must be selected when deploying ([docs](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy)).
 
 ### Search
 
