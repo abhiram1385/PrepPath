@@ -79,7 +79,7 @@ Status (2026-12-02): steps 1 to 10 built and tested (378 tests pass). Evaluated 
 - [x] Owner decides on Gemini (2026-12-02: free tier, not waiting for written permission); `LLM_ALLOWED = True`
 - [x] Owner puts a free `GEMINI_API_KEY` in `.env` (2026-12-02; also in the Streamlit secrets)
 - [ ] Owner checks the 50 answer-set questions and adds some in their own words; evaluation re-run
-- [ ] Faithfulness graded by the owner (needs the LLM)
+- [x] Faithfulness graded by the owner: 12 of 12 faithful (2026-12-03)
 - [x] Owner approves Phase 3 (2026-12-02, before the Gemini decision and the owner's check of the questions)
 
 Needs from the owner: a free Gemini API key in `.env`; a decision on sending course passages to Gemini before the instructors' written permission (see [evidence.md](evidence.md)); checking 50 drafted questions (about 45 minutes); grading a sample of answers (about 30 minutes).
