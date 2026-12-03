@@ -10,10 +10,13 @@ reviewed, and PYQ weights counted from those questions alone. Rows of the course
 that are no longer in the files are removed, so Supabase mirrors the laptop.
 """
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 
 from postgrest.types import ReturnMethod
 
+from preppath.files import replace_file
 from preppath.topics import graph as graph_module
 from preppath.topics.coverage import TopicCoverage
 from preppath.topics.graph import TopicGraph
@@ -85,6 +88,42 @@ def publish(client, course_code: str, topics: list[dict], questions: list[dict])
     topics_removed = _mirror(client, "topics", "topic_id", course_code, topics)
     questions_removed = _mirror(client, "questions", "question_id", course_code, questions)
     return PublishResult(len(topics), topics_removed, len(questions), questions_removed)
+
+
+class PublishedCopy:
+    """The rows last written to Supabase, kept on the laptop.
+
+    The app reads it in laptop mode (no login), so the owner sees the topic page
+    exactly as students do without the app ever holding the secret key. Same
+    methods as the store's topic reading.
+    """
+
+    def __init__(self, folder: Path):
+        self.folder = Path(folder)
+
+    def path(self, course_code: str) -> Path:
+        return self.folder / f"{course_code}_published.json"
+
+    def save(self, course_code: str, topics: list[dict], questions: list[dict]) -> None:
+        path = self.path(course_code)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps({"topics": topics, "questions": questions}, indent=1),
+                             encoding="utf-8")
+        replace_file(temporary, path)
+
+    def topics(self) -> list[dict]:
+        rows = []
+        for path in sorted(self.folder.glob("*_published.json")):
+            rows += json.loads(path.read_text(encoding="utf-8"))["topics"]
+        return sorted(rows, key=lambda r: (r["course_code"], r["study_order"]))
+
+    def questions(self, course_code: str) -> list[dict]:
+        path = self.path(course_code)
+        if not path.exists():
+            return []
+        rows = json.loads(path.read_text(encoding="utf-8"))["questions"]
+        return sorted(rows, key=lambda r: r["question_id"])
 
 
 def _mirror(client, table: str, key: str, course_code: str, rows: list[dict]) -> int:

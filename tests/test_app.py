@@ -163,7 +163,9 @@ EMAIL = "teststudent9@iitk.ac.in"
 PASSWORD = "a long test password 7"
 
 
-class LoginTest(AppTestCase):
+class LoginTestCase(AppTestCase):
+    """Logged-in mode with stand-ins for Supabase; no tests of its own."""
+
     def setUp(self):
         self.accounts, self.store = FakeAccounts(), FakeStore(cap=3)
         super().setUp()
@@ -178,6 +180,9 @@ class LoginTest(AppTestCase):
         app.text_input[0].input(username)
         app.text_input[1].input(password)
         self.click(app, "Log in")
+
+
+class LoginTest(LoginTestCase):
 
     def test_the_chat_needs_a_login_and_the_privacy_notice_is_shown(self):
         app = self.start()

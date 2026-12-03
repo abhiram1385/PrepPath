@@ -57,6 +57,16 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(len(inserted[1]["note"]), config.REPORT_NOTE_MAX_CHARS)
         self.assertTrue(all("user_id" not in row for row in inserted))  # the database fills it
 
+    def test_topics_and_questions_are_read_not_written(self):
+        client = FakeClient([{"topic_id": "rain"}])
+        store = SupabaseStore(client)
+        self.assertEqual(store.topics(), [{"topic_id": "rain"}])
+        self.assertEqual(store.questions("XY101"), [{"topic_id": "rain"}])
+        names = [name for name, _, _ in client.calls]
+        self.assertEqual(names.count("select"), 2)
+        self.assertFalse({"insert", "upsert", "update", "delete"} & set(names))
+        self.assertIn(("eq", ("course_code", "XY101"), {}), client.calls)
+
     def test_failures(self):
         with self.assertRaises(StoreError):
             SupabaseStore(FakeClient(fail=True)).use_message()

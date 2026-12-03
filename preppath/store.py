@@ -1,4 +1,6 @@
-"""The student's data in Supabase (Phase 4): profile, daily cap, reports, errors.
+"""The student's data in Supabase (Phase 4): profile, daily cap, reports, errors;
+and the course data every signed-in student may read (Phase 5): topics and
+reviewed past-paper questions.
 
 Every call runs as the signed-in student with the publishable key, so the
 database's row-level security decides what each call may read or write (see
@@ -36,6 +38,10 @@ class Store(Protocol):
                     note: str) -> None: ...
 
     def log_error(self, kind: str, detail: str) -> None: ...
+
+    def topics(self) -> list[dict]: ...
+
+    def questions(self, course_code: str) -> list[dict]: ...
 
 
 UNAVAILABLE = "The PrepPath database could not be reached. Try again in a minute."
@@ -77,6 +83,17 @@ class SupabaseStore:
             self._client.table("errors").insert(row, returning=ReturnMethod.minimal).execute()
         except Exception:
             pass
+
+    def topics(self) -> list[dict]:
+        """Every course's reviewed topics (a few dozen rows per course)."""
+        response = self._run(lambda: self._client.table("topics").select("*")
+                             .order("course_code").order("study_order").execute())
+        return response.data or []
+
+    def questions(self, course_code: str) -> list[dict]:
+        response = self._run(lambda: self._client.table("questions").select("*")
+                             .eq("course_code", course_code).order("question_id").execute())
+        return response.data or []
 
     def _run(self, call):
         try:

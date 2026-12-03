@@ -1,0 +1,126 @@
+"""The topics screen (Phase 5): a course's reviewed topics, read-only.
+
+Shows each topic's place in the study order, its prerequisites, how much of past
+exams it takes (PYQ weight, with the papers and marks behind it) and how well the
+course material covers it, plus its reviewed past-paper questions.
+
+`source` is the student's store (Supabase, read-only tables) or, in laptop mode,
+the copy of the rows last published from the laptop. Text from the course data is
+shown as plain text, never as Markdown.
+"""
+
+import streamlit as st
+
+from app.chat_page import plain
+from preppath.store import StoreError
+
+STUDY_ORDER, PYQ_WEIGHT = "Study order", "PYQ weight"
+COVERAGE = {
+    "covered": ("Covered", "Covered in the course material."),
+    "partial": ("Partly covered", "Only partly covered in the course material, so the chat "
+                "may answer thinly. Check your notes or the textbook."),
+    "missing": ("Not covered", "Not in the course material, so the chat cannot answer "
+                "questions on it."),
+}
+EXAMS = {"midsem": "Midsem", "endsem": "Endsem", "quiz": "Quiz"}
+
+
+def main(source) -> None:
+    st.title("Topics")
+    st.caption("The course's topics in study order: what each needs first, how much past "
+               "exams ask about it and how well the course material covers it.")
+    try:
+        rows = source.topics()
+    except StoreError as error:
+        st.error(str(error))
+        return
+    if not rows:
+        st.info("No topics are published for any course yet.")
+        return
+    codes = sorted({r["course_code"] for r in rows})
+    code = st.selectbox("Course", codes, key="topics_course")
+    topics = [r for r in rows if r["course_code"] == code]
+    try:
+        questions = source.questions(code)
+    except StoreError as error:
+        st.error(str(error))
+        return
+
+    weight_note(topics[0]["pyq_papers_total"])
+    counts = {status: sum(t["coverage"] == status for t in topics) for status in COVERAGE}
+    st.caption(" · ".join(f"{COVERAGE[s][0]}: {n}" for s, n in counts.items()) +
+               f" · {len(questions)} past-paper questions")
+    order = st.radio("Order by", (STUDY_ORDER, PYQ_WEIGHT), horizontal=True, key="topics_order")
+    if order == PYQ_WEIGHT:
+        topics = sorted(topics, key=lambda t: (-t["pyq_weight"], t["study_order"]))
+    names = {t["topic_id"]: t["name"] for t in topics}
+    table(topics)
+    st.subheader("Details")
+    for topic in topics:
+        details(topic, names, [q for q in questions if topic["topic_id"] in q["topic_ids"]])
+
+
+def weight_note(papers: int) -> None:
+    if papers == 0:
+        st.info("No past-paper questions are reviewed yet, so every topic shows the same "
+                "PYQ weight for now.")
+    elif papers < 6:
+        st.info(f"PYQ weights come from only {papers} past paper{'s' if papers > 1 else ''}, "
+                "so they are blended toward an equal share. Treat them as a rough guide; "
+                "the marks and paper counts show what each rests on.")
+    else:
+        st.caption(f"PYQ weights come from {papers} past papers.")
+
+
+def table(topics: list[dict]) -> None:
+    top = max((t["pyq_weight"] for t in topics), default=0) * 100 or 1
+    st.dataframe(
+        [{
+            "#": t["study_order"],
+            "Topic": t["name"],
+            "Unit": t["unit"],
+            "PYQ weight": round(t["pyq_weight"] * 100, 1),
+            "Past marks": t["pyq_marks"],
+            "Papers": t["pyq_papers"],
+            "Coverage": COVERAGE[t["coverage"]][0],
+        } for t in topics],
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "#": st.column_config.NumberColumn(help="Study order: 1 first", width="small"),
+            "PYQ weight": st.column_config.ProgressColumn(
+                format="%.1f%%", min_value=0, max_value=top,
+                help="Share of past-exam marks, blended toward equal when there are few papers"),
+            "Past marks": st.column_config.NumberColumn(format="%g"),
+        },
+    )
+
+
+def details(topic: dict, names: dict, questions: list[dict]) -> None:
+    label = f"{topic['study_order']}. {plain(topic['name'])}"
+    with st.expander(label):
+        if topic["description"]:
+            st.markdown(plain(topic["description"]))
+        needs = [plain(names.get(p, p)) for p in topic["prerequisite_ids"]]
+        st.markdown("**Study first:** " + (", ".join(needs) if needs else "nothing"))
+        st.markdown(f"**PYQ weight:** {topic['pyq_weight']:.1%} "
+                    f"({topic['pyq_marks']:g} marks in {topic['pyq_questions']} questions "
+                    f"from {topic['pyq_papers']} of {topic['pyq_papers_total']} papers; "
+                    f"raw share {topic['pyq_raw_share']:.1%})")
+        heading, explanation = COVERAGE[topic["coverage"]]
+        st.markdown(f"**Coverage:** {heading}. {explanation}")
+        st.caption(plain(topic["coverage_detail"]))
+        if questions:
+            st.markdown(f"**Past-paper questions ({len(questions)})**")
+        for q in questions:
+            question(q, topic["topic_id"])
+
+
+def question(q: dict, topic_id: str) -> None:
+    marks = f"{q['marks']:g} marks" if q.get("marks") else "marks not given"
+    st.caption(f"{EXAMS.get(q['exam_type'], q['exam_type'])} {plain(q['year'])}, "
+               f"question {plain(q['number'])} · {marks} · {q['type']} · "
+               f"{plain(q['file_name'])}, page {q['page']}")
+    st.markdown(plain(q["text"]))
+    if q.get("solution") and st.toggle("Show the solution", key=f"solution_{topic_id}_{q['question_id']}"):
+        st.markdown(plain(q["solution"]))

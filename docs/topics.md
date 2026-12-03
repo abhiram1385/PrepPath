@@ -90,6 +90,12 @@ The PYQ weight is printed next to each topic, so a topic that exams ask about bu
 
 Writes the reviewed topics (with study order, PYQ weight and coverage) and the questions marked reviewed to the `topics` and `questions` tables, which signed-in students can read but not change. The PYQ weights here count reviewed questions only. Without `--write` it only says what it would write. Rows that are no longer on the laptop are removed, so run it again after every correction. Needs `SUPABASE_SECRET_KEY` in `.env` and the setup in [deploy.md](deploy.md), section 8.
 
+## The Topics page in the app
+
+The sidebar has a **Page** choice: **Doubt chat** or **Topics**. The Topics page shows, for the chosen course, every published topic in study order (or by PYQ weight): its unit, PYQ weight as a bar, past marks and papers, and coverage. Each topic opens to show its description, what to study first, how its PYQ weight was counted, what its coverage means for the chat, and its reviewed past-paper questions with a **Show the solution** switch. A note above the table says when the weights rest on few papers or on none.
+
+Logged-in students read it from Supabase through their own login (read-only). In laptop mode (`PREPPATH_NO_LOGIN=1`) it reads `data/topics/<course>_published.json`, the copy that `publish --write` saves of exactly what it wrote, so the owner sees what students see; the app never holds the secret key. All course text is shown as written, never as Markdown.
+
 ## How the checks work
 
 - **Problems** (`preppath/topics/graph.py`): IDs must be lower case words joined by hyphens and unique; every topic needs a name and a unit; prerequisites must be known topics other than the topic itself; and there must be no loop.

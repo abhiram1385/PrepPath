@@ -9,10 +9,11 @@ import os
 
 import streamlit as st
 
-from app import chat_page, login_page
+from app import chat_page, login_page, topics_page
 from preppath import config
 
 NO_LOGIN = "PREPPATH_NO_LOGIN"
+CHAT, TOPICS = "Doubt chat", "Topics"
 
 
 def main() -> None:
@@ -20,7 +21,12 @@ def main() -> None:
     load_settings()
     if os.environ.get(NO_LOGIN, "").strip() == "1":
         st.caption("Login is off (laptop mode, PREPPATH_NO_LOGIN=1).")
-        chat_page.main()
+        if choose_page() == TOPICS:
+            from preppath.topics.publish import PublishedCopy  # what was last published
+
+            topics_page.main(PublishedCopy(config.TOPICS_DIR))
+        else:
+            chat_page.main()
         return
     try:
         accounts = session_accounts()
@@ -44,6 +50,7 @@ def main() -> None:
             store.save_student(user.username)
         except Exception:  # the chat still works; the error is logged
             store.log_error("save_student", "could not save the student row")
+    page = choose_page()
     with st.sidebar:
         st.write(f"Logged in as **{user.username}**")
         if st.button("Log out"):
@@ -51,7 +58,14 @@ def main() -> None:
             st.rerun()
         with st.expander("Privacy"):
             login_page.privacy_notice(chat_page.llm_on())
-    chat_page.main(store)
+    if page == TOPICS:
+        topics_page.main(store)
+    else:
+        chat_page.main(store)
+
+
+def choose_page() -> str:
+    return st.sidebar.radio("Page", (CHAT, TOPICS), key="page")
 
 
 def load_settings() -> None:

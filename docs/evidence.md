@@ -199,6 +199,12 @@ None yet.
 - `scripts.topics publish --course CE361 --write`: 21 topics written, 0 questions (none reviewed yet), so every PYQ weight is the equal share 4.76% from 0 papers. Read back with the secret key: 21 rows in study order with prerequisites and coverage; the weights add up to 1 (0.9996 after rounding). A second run wrote the same rows and removed none.
 - Not yet checked on the real project: that a signed-in student can read the tables and cannot change them. `scripts.check_supabase run` now covers this and runs with the two test accounts (still open from Phase 4).
 
+## Phase 5: Topics page (2026-12-03)
+
+- Laptop preview (laptop mode, the published copy of CE 361): the page lists the 21 topics in study order with a 4.8% weight each and the note that no past-paper questions are reviewed yet; coverage line "Covered: 20 · Partly covered: 1 · Not covered: 0 · 0 past-paper questions". Opening "5. Transpiration" shows its description, "Study first: Evaporation and evapotranspiration", the weight from 0 of 0 papers and the partial-coverage explanation. No browser console errors.
+- Tests with invented data: the page in laptop mode and logged in, ordering by PYQ weight, Markdown in topic and question text shown as written, solutions hidden until switched on, and a database failure shown as an error. The store only reads these tables.
+- Not yet checked: the page on the deployed app with a real student login (after the next push).
+
 ## Phase 5: coverage (2026-12-03)
 
 - Counted over the 690 chunks in Qdrant Cloud (what the deployed chat can cite), from the chunk tags; covered = at least 3 slide or lecture-note chunks.

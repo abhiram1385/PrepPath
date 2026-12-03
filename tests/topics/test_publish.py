@@ -90,6 +90,20 @@ class PublishTest(unittest.TestCase):
         self.assertEqual([c[1][1] for c in upserts], [200, 200, 50])  # in batches
 
 
+class PublishedCopyTest(unittest.TestCase):
+    def test_save_and_read_back_like_the_store(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            copy = publish.PublishedCopy(Path(folder))
+            self.assertEqual((copy.topics(), copy.questions("CE361")), ([], []))
+            copy.save("CE361", [{"course_code": "CE361", "topic_id": "b", "study_order": 2},
+                                {"course_code": "CE361", "topic_id": "a", "study_order": 1}],
+                      [{"question_id": "q2"}, {"question_id": "q1"}])
+            copy.save("AB101", [{"course_code": "AB101", "topic_id": "z", "study_order": 1}], [])
+            self.assertEqual([t["topic_id"] for t in copy.topics()], ["z", "a", "b"])
+            self.assertEqual([q["question_id"] for q in copy.questions("CE361")], ["q1", "q2"])
+
+
 class SecretKeyTest(unittest.TestCase):
     def test_app_code_never_reads_the_secret_key(self):
         files = [ROOT / "streamlit_app.py", *(ROOT / "app").rglob("*.py"), *(ROOT / "preppath").rglob("*.py")]

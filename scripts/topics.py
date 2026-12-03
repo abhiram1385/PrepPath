@@ -281,6 +281,7 @@ def _publish(course: str, write: bool) -> int:
         print(f"Stopped: Supabase refused the write: {getattr(error, 'message', error)} "
               "(has supabase/migrations/0002_phase5.sql been run?)", file=sys.stderr)
         return 1
+    publish.PublishedCopy(config.TOPICS_DIR).save(course, topic_rows, question_rows)
     print(f"Supabase: {result.topics_written} topics written, {result.topics_removed} removed; "
           f"{result.questions_written} questions written, {result.questions_removed} removed.")
     return 0

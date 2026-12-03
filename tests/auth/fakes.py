@@ -70,3 +70,14 @@ class FakeStore:
 
     def log_error(self, kind, detail):
         self.errors.append((kind, detail))
+
+    topic_rows: list = []  # set by a test; the course data every student reads
+    question_rows: list = []
+
+    def topics(self):
+        if self.fail:
+            raise StoreError("The PrepPath database could not be reached. Try again in a minute.")
+        return self.topic_rows
+
+    def questions(self, course_code):
+        return [q for q in self.question_rows if q["course_code"] == course_code]
