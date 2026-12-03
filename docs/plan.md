@@ -35,7 +35,7 @@ What the data allows: 20 topics have enough slide and note chunks; Transpiration
 
 Done when: every topic has a lesson the owner approved (or rejected with a reason), every claim cites a page, and students can read approved lessons in the app.
 
-Status (2026-12-03): steps 1 to 8 done. 20 detailed lessons approved by the owner and published to Supabase (Transpiration rejected: too little material); the Topics page shows them (laptop preview; deployed app after the next push). Our checks: 16 of 21 lessons pass every check (3 with an uncited "why it matters" point, 1 naming Thiessen, which no passage mentions, and Transpiration with no lesson; details and the fixed copied-note mistake in [evidence.md](evidence.md)). Step 9: tests and docs done; the owner's faithfulness grade on 5 lessons is still open. Usage in [lessons.md](lessons.md).
+Status (2026-12-03): steps 1 to 8 done. 20 detailed lessons approved by the owner and published to Supabase (Transpiration rejected: too little material); the Topics page shows them (laptop preview, and the deployed app after a reboot). Our checks: 16 of 21 lessons pass every check (3 with an uncited "why it matters" point, 1 naming Thiessen, which no passage mentions, and Transpiration with no lesson; details and the fixed copied-note mistake in [evidence.md](evidence.md)). Step 9: tests and docs done; the owner's faithfulness grade on 5 lessons is still open. Usage in [lessons.md](lessons.md).
 
 ## Phase 5 plan (approved 2026-12-03)
 

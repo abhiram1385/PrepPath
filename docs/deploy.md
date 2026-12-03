@@ -136,6 +136,7 @@ Close the chat app before uploading: only one program can open the local index a
 
    Lessons no longer approved are removed from Supabase. Run it again after each review.
 4. `scripts.check_supabase run` now also checks that visitors cannot read `lessons` and that students can read but not change it.
+5. After a push that changes several files, the running app can mix new and old code (for example a `TypeError` at a call whose arguments changed). Reboot it: share.streamlit.io, the app's **⋮** menu, **Reboot**. Students are logged out by a reboot.
 
 ## How the protection works
 
