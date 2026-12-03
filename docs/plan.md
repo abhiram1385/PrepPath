@@ -12,10 +12,30 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 3 | Cited doubt chat and evaluation | Done, approved on 2026-12-02. Gemini answers on since 2026-12-02; faithfulness 12 of 12 |
 | 4 | Login and first deployment | Done, approved on 2026-12-03. Two-account check, 5-student test and demo video still open |
 | 5 | Topics and PYQs | Done (approved 2026-12-03) |
-| 6 | Lessons | Not started |
+| 6 | Lessons | In progress (plan approved 2026-12-03) |
 | 7 | Diagnosis, practice and planner | Not started |
 | 8 | Mock paper | Not started |
 | 9 | Complete and ship | Not started |
+
+## Phase 6 plan (approved 2026-12-03)
+
+Goal: every CE 361 topic has a stored lesson made only from the course material, every claim citing a page, readable by students only after the owner approves it.
+
+What the data allows: 20 topics have enough slide and note chunks; Transpiration has 1 chunk, so its lesson is short and names what the material does not cover. Some equations are images on the slides, so lessons point to the slide page for them.
+
+1. Passages per topic: the topic's tagged chunks that the deployed chat can cite (Qdrant Cloud), numbered; current (2025) slides first, then older notes, then tutorials and solutions; each with file, page and year.
+2. Generate (Gemini, laptop only), one JSON reply per lesson: why it matters, prerequisites (from the graph), first-principles explanation, formulas with symbols, units and assumptions, a solved example (from the course's own solutions or tutorials where one exists, else "not in the material"), and a quick check (2 or 3 questions with answers). Same rules as the chat: only the passages, cite [n], plain-text formulas, name what is not covered; where sources disagree, show both and say which is the current slide.
+3. Versions: the detailed version first (owner's choice, 2026-12-03); shorter and simpler versions once the owner is happy with the detailed ones.
+4. Our own checks: every sentence has a valid citation, citation numbers exist, every number in a formula or example appears in its cited passages, and no section is empty without a "not in the material" note. Failures become notes for the owner; the pass rate is reported.
+5. Practice: the topic's reviewed past-paper questions (Phase 5). New practice questions come in Phase 7.
+6. Review page (laptop, `scripts/lessons_app.py`): one lesson at a time with each citation's passage beside it; approve, reject, or redo with a note. Nothing reaches students unapproved.
+7. Storage: a Supabase `lessons` table (topic, version, content, citations, model, date, review status), read-only for students, written by `scripts.lessons publish` with the laptop's secret key.
+8. App: a Lesson section under each topic on the Topics page (version choice once there are several); citations link to the Drive page.
+9. Evaluation and docs: the check pass rate, the owner's faithfulness grade on 5 lessons, tests for every module, docs updated.
+
+Done when: every topic has a lesson the owner approved (or rejected with a reason), every claim cites a page, and students can read approved lessons in the app.
+
+Status (2026-12-03): steps 1 to 8 done. 20 detailed lessons approved by the owner and published to Supabase (Transpiration rejected: too little material); the Topics page shows them (laptop preview; deployed app after the next push). Our checks: 16 of 21 lessons pass every check (3 with an uncited "why it matters" point, 1 naming Thiessen, which no passage mentions, and Transpiration with no lesson; details and the fixed copied-note mistake in [evidence.md](evidence.md)). Step 9: tests and docs done; the owner's faithfulness grade on 5 lessons is still open. Usage in [lessons.md](lessons.md).
 
 ## Phase 5 plan (approved 2026-12-03)
 

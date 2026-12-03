@@ -62,7 +62,7 @@ class FakeQuery:
 
     def execute(self):
         self.client.calls.append((self.table, self.action, self.filters))
-        key = "topic_id" if self.table == "topics" else "question_id"
+        key = {"topics": "topic_id", "questions": "question_id", "lessons": "lesson_id"}[self.table]
         data = [{key: k} for k in self.client.existing[self.table]] if self.action[0] == "select" else None
         return type("Response", (), {"data": data})()
 

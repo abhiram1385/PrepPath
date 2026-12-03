@@ -22,9 +22,10 @@ def main() -> None:
     if os.environ.get(NO_LOGIN, "").strip() == "1":
         st.caption("Login is off (laptop mode, PREPPATH_NO_LOGIN=1).")
         if choose_page() == TOPICS:
-            from preppath.topics.publish import PublishedCopy  # what was last published
+            from preppath.lessons.publish import PublishedLessons  # what was last published
+            from preppath.topics.publish import PublishedCopy
 
-            topics_page.main(PublishedCopy(config.TOPICS_DIR))
+            topics_page.main(PublishedCopy(config.TOPICS_DIR), PublishedLessons(config.LESSONS_DIR))
         else:
             chat_page.main()
         return
@@ -59,7 +60,7 @@ def main() -> None:
         with st.expander("Privacy"):
             login_page.privacy_notice(chat_page.llm_on())
     if page == TOPICS:
-        topics_page.main(store)
+        topics_page.main(store, store)
     else:
         chat_page.main(store)
 

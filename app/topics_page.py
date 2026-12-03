@@ -2,15 +2,18 @@
 
 Shows each topic's place in the study order, its prerequisites, how much of past
 exams it takes (PYQ weight, with the papers and marks behind it) and how well the
-course material covers it, plus its reviewed past-paper questions.
+course material covers it, plus its approved lesson (Phase 6) and its reviewed
+past-paper questions.
 
-`source` is the student's store (Supabase, read-only tables) or, in laptop mode,
-the copy of the rows last published from the laptop. Text from the course data is
+`source` (topics, questions) and `lesson_source` (lessons) are the student's store
+(Supabase, read-only tables) or, in laptop mode, the copies of the rows last
+published from the laptop. Text from the course data is
 shown as plain text, never as Markdown.
 """
 
 import streamlit as st
 
+from app import lesson_view
 from app.chat_page import plain
 from preppath.store import StoreError
 
@@ -25,7 +28,7 @@ COVERAGE = {
 EXAMS = {"midsem": "Midsem", "endsem": "Endsem", "quiz": "Quiz"}
 
 
-def main(source) -> None:
+def main(source, lesson_source) -> None:
     st.title("Topics")
     st.caption("The course's topics in study order: what each needs first, how much past "
                "exams ask about it and how well the course material covers it.")
@@ -42,6 +45,7 @@ def main(source) -> None:
     topics = [r for r in rows if r["course_code"] == code]
     try:
         questions = source.questions(code)
+        lessons = {r["topic_id"]: r for r in lesson_source.lessons(code) if r["version"] == "detailed"}
     except StoreError as error:
         st.error(str(error))
         return
@@ -49,7 +53,7 @@ def main(source) -> None:
     weight_note(topics[0]["pyq_papers_total"])
     counts = {status: sum(t["coverage"] == status for t in topics) for status in COVERAGE}
     st.caption(" · ".join(f"{COVERAGE[s][0]}: {n}" for s, n in counts.items()) +
-               f" · {len(questions)} past-paper questions")
+               f" · {len(lessons)} lessons · {len(questions)} past-paper questions")
     order = st.radio("Order by", (STUDY_ORDER, PYQ_WEIGHT), horizontal=True, key="topics_order")
     if order == PYQ_WEIGHT:
         topics = sorted(topics, key=lambda t: (-t["pyq_weight"], t["study_order"]))
@@ -57,7 +61,8 @@ def main(source) -> None:
     table(topics)
     st.subheader("Details")
     for topic in topics:
-        details(topic, names, [q for q in questions if topic["topic_id"] in q["topic_ids"]])
+        details(topic, names, lessons.get(topic["topic_id"]),
+                [q for q in questions if topic["topic_id"] in q["topic_ids"]])
 
 
 def weight_note(papers: int) -> None:
@@ -96,7 +101,7 @@ def table(topics: list[dict]) -> None:
     )
 
 
-def details(topic: dict, names: dict, questions: list[dict]) -> None:
+def details(topic: dict, names: dict, lesson: dict | None, questions: list[dict]) -> None:
     label = f"{topic['study_order']}. {plain(topic['name'])}"
     with st.expander(label):
         if topic["description"]:
@@ -110,6 +115,13 @@ def details(topic: dict, names: dict, questions: list[dict]) -> None:
         heading, explanation = COVERAGE[topic["coverage"]]
         st.markdown(f"**Coverage:** {heading}. {explanation}")
         st.caption(plain(topic["coverage_detail"]))
+        if lesson:
+            st.divider()
+            st.markdown("#### Lesson")
+            st.caption("Written by AI from the course material and approved by the course "
+                       "owner. Each point cites its source page: check it there.")
+            lesson_view.show(lesson["content"], lesson["passages"], key=topic["topic_id"])
+            st.divider()
         if questions:
             st.markdown(f"**Past-paper questions ({len(questions)})**")
         for q in questions:

@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 from preppath import config
+from preppath.lessons.publish import PublishedLessons
 from preppath.topics.publish import PublishedCopy
 from tests.test_app import EMAIL, PASSWORD, AppTestCase, LoginTestCase
 
@@ -26,6 +27,16 @@ QUESTIONS = [{"course_code": "XY101", "question_id": "q1", "exam_type": "quiz", 
               "text": "Find the [peak](http://x) flow.\nOption one\nOption two",
               "solution": "Q = 12 m3/s",
               "file_name": "Quiz.pdf", "page": 2}]
+LESSONS = [{"course_code": "XY101", "lesson_id": "floods.detailed", "topic_id": "floods",
+            "version": "detailed", "model": "m", "generated": "2026-12-03",
+            "content": {"why_it_matters": [{"text": "Floods *damage* towns.", "cites": [1]}],
+                        "explanation": [{"text": "Peak flow follows rain.", "cites": [1]}],
+                        "formulas": [], "solved_example": None,
+                        "quick_check": [{"question": "What follows rain?", "answer": "Peak flow.",
+                                         "cites": [1]}],
+                        "sources_differ": [], "not_covered": "No formula is given."},
+            "passages": [{"number": 1, "chunk_id": "c1", "drive_id": "abc_1", "file_name": "L5.pdf",
+                          "page": 4, "year": "2025", "doc_type": "slides", "heading": "Floods"}]}]
 
 
 class TopicPageChecks:
@@ -40,7 +51,16 @@ class TopicPageChecks:
         self.assertEqual(list(rows["Topic"]), ["Rain", "Floods", "Wells"])
         self.assertEqual(list(rows["Coverage"]), ["Covered", "Partly covered", "Not covered"])
         self.assertEqual([e.label for e in app.main.expander], ["1. Rain", "2. Floods", "3. Wells"])
+        self.assertTrue(any("1 lessons · 1 past-paper questions" in c.value for c in app.caption))
         text = self.markdown(app)
+        self.assertEqual(text.count("#### Lesson"), 1)  # only Floods has an approved lesson
+        self.assertIn(r"Floods \*damage\* towns. \[1\]", text)
+        self.assertIn(r"**Not in the course material:** No formula is given.", text)
+        self.assertIn(r"\[1\] L5.pdf, page 4 \(slides, 2025\) · [open in Drive]"
+                      "(https://drive.google.com/file/d/abc_1/view)", text)
+        self.assertNotIn("Peak flow.", text)  # quick-check answers hidden until asked
+        app.toggle(key="answers_floods").set_value(True).run()
+        self.assertIn("Answer: Peak flow.", self.markdown(app))
         self.assertIn(r"About \*Floods\*", text)  # shown as written, not as Markdown
         self.assertIn("**Study first:** Rain", text)
         self.assertIn(r"Find the \[peak\]\(http://x\) flow." "  \nOption one  \nOption two", text)
@@ -58,9 +78,11 @@ class LaptopTopicsTest(AppTestCase, TopicPageChecks):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.patch(config, "TOPICS_DIR", Path(folder.name))
+        self.patch(config, "LESSONS_DIR", Path(folder.name) / "lessons")
 
     def test_published_copy_is_shown(self):
         PublishedCopy(config.TOPICS_DIR).save("XY101", TOPICS, QUESTIONS)
+        PublishedLessons(config.LESSONS_DIR).save("XY101", LESSONS)
         app = self.start()
         self.open_topics(app)
         self.check_page(app)
@@ -85,6 +107,7 @@ class LoggedInTopicsTest(LoginTestCase, TopicPageChecks):
 
     def test_students_read_topics_from_the_store(self):
         self.store.topic_rows, self.store.question_rows = TOPICS, QUESTIONS
+        self.store.lesson_rows = LESSONS
         app = self.start()
         self.log_in(app)
         self.open_topics(app)

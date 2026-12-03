@@ -20,8 +20,8 @@ from dataclasses import dataclass
 
 from preppath import config
 
-TABLES = ("students", "usage", "reports", "errors", "topics", "questions")
-COURSE_TABLES = ("topics", "questions")  # Phase 5: read-only for students
+TABLES = ("students", "usage", "reports", "errors", "topics", "questions", "lessons")
+COURSE_TABLES = ("topics", "questions", "lessons")  # Phases 5 and 6: read-only for students
 HOOK_PROBE = "preppath-hook-check-{}@example.com"
 
 
@@ -115,7 +115,7 @@ def run_checks(make_client, users) -> list[Check]:
     for table in COURSE_TABLES:
         rows, error = _select(b, table)
         checks.append(Check(f"a student can read {table}", not error,
-                            error or f"{len(rows)} rows (0 until scripts.topics publish --write)"))
+                            error or f"{len(rows)} rows (0 until published from the laptop)"))
     checks.append(_fails("students cannot add a topic",
                          lambda: b.table("topics").insert({
                              "course_code": "CHECK", "topic_id": "check", "name": "x", "unit": "x",

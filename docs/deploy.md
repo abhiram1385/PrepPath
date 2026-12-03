@@ -123,6 +123,20 @@ Close the chat app before uploading: only one program can open the local index a
    Only reviewed topics and questions marked reviewed are written, and the PYQ weights are counted from the reviewed questions only. Rows no longer on the laptop are removed. Run it again after each correction.
 4. If the secret key ever leaks: create a new one, put it in `.env`, then delete the old one in the same page.
 
+## 9. Lessons (Phase 6)
+
+1. **SQL Editor**: paste the whole of `supabase/migrations/0003_phase6.sql` and run it. It creates `lessons`, which signed-in students can read but not change. Check in the **Table Editor** that `lessons` is listed (an editor that says "Success" after a failed paste creates nothing).
+2. Review the lessons on the laptop (`scripts/lessons_app.py`, see [lessons.md](lessons.md)). Only approved lessons are written.
+3. Show what would be written, then write it (same secret key as section 8):
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.lessons publish --course CE361
+   .\.venv\Scripts\python.exe -m scripts.lessons publish --course CE361 --write
+   ```
+
+   Lessons no longer approved are removed from Supabase. Run it again after each review.
+4. `scripts.check_supabase run` now also checks that visitors cannot read `lessons` and that students can read but not change it.
+
 ## How the protection works
 
 - The app only ever holds the **publishable** key and the student's own login token (a test fails if app code mentions the secret key). The secret key stays in the laptop's `.env` for publishing topics. Every database call runs as that student, so row-level security decides what it can read or write.

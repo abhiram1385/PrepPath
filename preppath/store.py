@@ -43,6 +43,8 @@ class Store(Protocol):
 
     def questions(self, course_code: str) -> list[dict]: ...
 
+    def lessons(self, course_code: str) -> list[dict]: ...
+
 
 UNAVAILABLE = "The PrepPath database could not be reached. Try again in a minute."
 
@@ -93,6 +95,12 @@ class SupabaseStore:
     def questions(self, course_code: str) -> list[dict]:
         response = self._run(lambda: self._client.table("questions").select("*")
                              .eq("course_code", course_code).order("question_id").execute())
+        return response.data or []
+
+    def lessons(self, course_code: str) -> list[dict]:
+        """The course's approved lessons (one row per topic and version)."""
+        response = self._run(lambda: self._client.table("lessons").select("*")
+                             .eq("course_code", course_code).order("lesson_id").execute())
         return response.data or []
 
     def _run(self, call):

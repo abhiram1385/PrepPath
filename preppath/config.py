@@ -202,6 +202,19 @@ PYQ_BLEND_PAPERS = 4
 # chunks the chat can cite; fewer (or only tutorials and papers) is "partial".
 COVERAGE_COVERED_CHUNKS = 3
 
+# --- Phase 6: lessons ---
+LESSONS_DIR = DATA_DIR / "lessons"
+# Passages per lesson: the best-matching slide and note chunks, then worked
+# material (tutorials, solutions, past papers) for the solved example, within
+# a character budget so the prompt stays well inside the model's input.
+LESSON_TEACHING_PASSAGES = 24
+LESSON_WORKED_PASSAGES = 4
+LESSON_PASSAGE_CHARS = 30000
+# Below this much passage text a topic gets no lesson ("not enough material"),
+# so the model is never asked to fill a lesson from almost nothing.
+LESSON_MIN_CHARS = 800
+LESSON_MAX_OUTPUT_TOKENS = 16384  # one detailed lesson as JSON
+
 # Environment variables that each feature needs.
 REQUIRED_SETTINGS = {
     "drive": ("GOOGLE_OAUTH_CLIENT_FILE",),

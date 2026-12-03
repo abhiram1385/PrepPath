@@ -266,15 +266,9 @@ def _publish(course: str, write: bool) -> int:
     if not write:
         print("Nothing written. Add --write to write these rows to Supabase.")
         return 0
-    config.load_env()
-    settings = config.require_settings("publish")
-    if not settings["SUPABASE_SECRET_KEY"].startswith("sb_secret_"):
-        print("SUPABASE_SECRET_KEY in .env is not a secret key (it should start with sb_secret_).",
-              file=sys.stderr)
+    client = secret_client()
+    if client is None:
         return 1
-    from supabase import create_client
-
-    client = create_client(settings["SUPABASE_URL"], settings["SUPABASE_SECRET_KEY"])
     try:
         result = publish.publish(client, course, topic_rows, question_rows)
     except Exception as error:  # postgrest's APIError and network errors; never holds the key
@@ -285,6 +279,20 @@ def _publish(course: str, write: bool) -> int:
     print(f"Supabase: {result.topics_written} topics written, {result.topics_removed} removed; "
           f"{result.questions_written} questions written, {result.questions_removed} removed.")
     return 0
+
+
+def secret_client():
+    """A Supabase client with the laptop's secret key (bypasses row-level security),
+    or None after saying what is wrong. Only laptop scripts call this."""
+    config.load_env()
+    settings = config.require_settings("publish")
+    if not settings["SUPABASE_SECRET_KEY"].startswith("sb_secret_"):
+        print("SUPABASE_SECRET_KEY in .env is not a secret key (it should start with sb_secret_).",
+              file=sys.stderr)
+        return None
+    from supabase import create_client
+
+    return create_client(settings["SUPABASE_URL"], settings["SUPABASE_SECRET_KEY"])
 
 
 def _cloud_chunk_ids(course: str) -> set[str] | None:

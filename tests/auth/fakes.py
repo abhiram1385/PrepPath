@@ -73,6 +73,7 @@ class FakeStore:
 
     topic_rows: list = []  # set by a test; the course data every student reads
     question_rows: list = []
+    lesson_rows: list = []
 
     def topics(self):
         if self.fail:
@@ -81,3 +82,6 @@ class FakeStore:
 
     def questions(self, course_code):
         return [q for q in self.question_rows if q["course_code"] == course_code]
+
+    def lessons(self, course_code):
+        return [r for r in self.lesson_rows if r["course_code"] == course_code]
