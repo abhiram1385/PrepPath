@@ -82,6 +82,14 @@ class ReplyTest(unittest.TestCase):
                       "The draft has 1 topics"):
             self.assertIn(words, notes)
 
+    def test_a_key_with_the_file_name_copied_after_it_still_counts(self):
+        reply = {"topics": [self.item("a", lectures=["F1 L1.pdf", " F2 ", "F12 L12.pdf", "F2x"])]}
+        result = draft.graph_from_reply("CE361", reply, self.files, "m")
+        self.assertEqual(result.topics[0].lectures, ["L1.pdf", "L2.pdf"])
+        notes = " ".join(result.notes)
+        self.assertIn("unknown lecture key 'F12 L12.pdf'", notes)  # F12 is not F1
+        self.assertIn("unknown lecture key 'F2x'", notes)
+
     def test_a_loop_is_kept_for_the_owner_to_fix(self):
         reply = {"topics": [self.item("a", ["b"]), self.item("b", ["a"], ["F2"])]}
         result = draft.graph_from_reply("CE361", reply, self.files, "m")

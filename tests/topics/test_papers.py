@@ -132,6 +132,29 @@ class LoadPapersTest(unittest.TestCase):
                 papers.load_papers(rows, Path(folder))
 
 
+    def test_a_checked_transcript_makes_a_scan_or_photo_usable(self):
+        rows = {
+            "a": {"approved": "yes", "doc_type": "solution", "exam_type": "quiz", "year": "2024",
+                  "scan": "yes", "sha256": "s1", "drive_id": "a", "name": "3.pdf", "path": "Q/3.pdf"},
+            "p": {"approved": "yes", "doc_type": "pyq", "exam_type": "quiz", "year": "2024",
+                  "scan": "yes", "sha256": "s5", "drive_id": "p", "name": "2.jpg", "path": "Q/2.jpg"},
+        }
+        typed = "<!-- PrepPath transcript\nfile: x\nchecked: {}\n-->\n\n## Page {}\n\nTyped {}.\n"
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as notes:
+            blocks = [{"page": 1, "kind": "text", "text": "Q1", "level": 0},
+                      {"page": 2, "kind": "text", "text": "garbled", "level": 0}]
+            Path(folder, "s1.json").write_text(json.dumps({"page_count": 2, "blocks": blocks}), encoding="utf-8")
+            Path(notes, "s1.md").write_text(typed.format("yes", 2, "answer"), encoding="utf-8")
+            Path(notes, "s5.md").write_text(typed.format("no", 1, "question"), encoding="utf-8")
+            with self.assertRaises(FileNotFoundError):  # an unchecked transcript does not count
+                papers.load_papers(rows, Path(folder), Path(notes))
+            Path(notes, "s5.md").write_text(typed.format("yes", 1, "question"), encoding="utf-8")
+            found = {p.drive_id: p for p in papers.load_papers(rows, Path(folder), Path(notes))}
+        self.assertEqual(found["a"].pages, ["Q1", "Typed answer."])
+        self.assertEqual(found["p"].pages, ["Typed question."])
+        self.assertFalse(found["a"].scanned or found["p"].scanned)
+
+
 class QuestionsFileTest(unittest.TestCase):
     def test_round_trip_and_owner_errors(self):
         questions, _ = papers.questions_from_reply(GOOD, paper(), GRAPH)

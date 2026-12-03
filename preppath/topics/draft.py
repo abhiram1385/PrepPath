@@ -18,6 +18,7 @@ from preppath.topics.graph import Topic, TopicGraph, slug
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 UUID_TAIL = re.compile(r"_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+LECTURE_KEY = re.compile(r"\s*(F\d+)(?!\w)")  # a lecture key at the start of what the model wrote
 
 SYSTEM = f"""You organise a university course into study topics.
 You get the course syllabus and an outline of its lecture files (file keys with
@@ -106,6 +107,13 @@ def syllabus_text(handouts: list[tuple[str, str]]) -> str:
     return EMAIL.sub("<email>", text)[: config.TOPIC_SYLLABUS_MAX_CHARS]
 
 
+def _lecture_key(written) -> str:
+    """The key a lecture was given (F3), also when the model copied the file name
+    after it ("F3 L2, L3.pdf"): the key alone names the file."""
+    match = LECTURE_KEY.match(str(written))
+    return match.group(1) if match else str(written)
+
+
 def draft_prompt(course_code: str, syllabus: str, files: list[LectureFile]) -> str:
     outline = "\n".join(
         f"{f.key} {_quote(f.name)}: " + ("; ".join(_quote(h) for h in f.headings) or "(no headings)")
@@ -130,11 +138,12 @@ def graph_from_reply(course_code: str, reply: dict, files: list[LectureFile],
             continue
         used.add(topic_id)
         lectures = []
-        for key in item.get("lectures", []):
+        for written in item.get("lectures", []):
+            key = _lecture_key(written)
             if key in names and names[key] not in lectures:
                 lectures.append(names[key])
             elif key not in names:
-                notes.append(f"Topic {topic_id!r}: unknown lecture key {key!r} dropped.")
+                notes.append(f"Topic {topic_id!r}: unknown lecture key {written!r} dropped.")
         topics.append(Topic(
             topic_id=topic_id,
             name=str(item.get("name", "")).strip(),

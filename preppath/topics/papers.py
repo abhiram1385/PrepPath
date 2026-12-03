@@ -21,6 +21,8 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from preppath import config
+from preppath.index import transcript
+from preppath.index.models import Block, ParsedFile
 from preppath.files import replace_file
 from preppath.topics.draft import clean_name
 from preppath.topics.graph import TopicGraph
@@ -115,22 +117,38 @@ def is_paper(row: dict) -> bool:
             and row.get("exam_type") in EXAM_TYPES)
 
 
-def load_papers(review_rows: dict[str, dict], parsed_dir: Path) -> list[Paper]:
-    """Approved exam papers with their page texts, typed ones first, then by year."""
+def load_papers(review_rows: dict[str, dict], parsed_dir: Path,
+                transcripts_dir: Path = config.TRANSCRIPTS_DIR) -> list[Paper]:
+    """Approved exam papers with their page texts, typed ones first, then by year.
+
+    A checked transcript (preppath/index/transcript.py) replaces the pages it
+    types, as in the index, and makes a scanned paper or a photo usable.
+    """
     papers = []
     for row in review_rows.values():
         if not is_paper(row):
             continue
         cache = Path(parsed_dir) / f"{row['sha256']}.json"
-        if not cache.exists():
+        parsed = None
+        if cache.exists():
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            parsed = ParsedFile(row["sha256"], data.get("parser_version", 0), data["page_count"],
+                                [Block(**block) for block in data["blocks"]], [])
+        try:
+            typed = transcript.load(row["sha256"], transcripts_dir)
+        except transcript.TranscriptError:
+            typed = None  # the index report says why; the paper is used as parsed
+        typed = typed if typed and typed.checked else None
+        if typed:
+            parsed = transcript.apply(parsed, typed)
+        if parsed is None:
             raise FileNotFoundError(f"{row['path']} is not parsed yet: run scripts.index first")
-        data = json.loads(cache.read_text(encoding="utf-8"))
-        pages = [[] for _ in range(data["page_count"])]
-        for block in data["blocks"]:
-            if 1 <= block["page"] <= len(pages):
-                pages[block["page"] - 1].append(block["text"])
+        pages = [[] for _ in range(parsed.page_count)]
+        for block in parsed.blocks:
+            if 1 <= block.page <= len(pages):
+                pages[block.page - 1].append(block.text)
         papers.append(Paper(row["drive_id"], clean_name(row["name"]), row["exam_type"], row["year"],
-                            ["\n".join(lines) for lines in pages], row.get("scan") == YES))
+                            ["\n".join(lines) for lines in pages], row.get("scan") == YES and not typed))
     return sorted(papers, key=lambda p: (p.scanned, p.year, p.exam_type, p.file_name))
 
 
