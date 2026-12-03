@@ -65,6 +65,7 @@ FILE_REPLACE_WAIT = 0.2
 # Parsing (Phase 2). Runs on the laptop only. Checked on 2026-12-02.
 PARSED_DIR = DATA_DIR / "parsed"  # parsed pages, keyed by file hash
 PARSER_VERSION = 2  # raise this to re-parse every file after changing the options
+TRANSCRIPTS_DIR = DATA_DIR / "transcripts"  # typed handwritten pages, keyed by file hash
 # Version 2: files that are mostly scans or tablet handwriting (SCAN_PAGE_FRACTION
 # above) are read by RapidOCR on page images, because Docling kept no text for
 # handwritten maths.

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from preppath import config
-from preppath.index import chunker, parse, vector_index
+from preppath.index import chunker, parse, transcript, vector_index
 from preppath.index.chunk_store import ChunkStore
 from preppath.index.models import Chunk, ParsedFile
 from preppath.ingest import review
@@ -29,6 +29,8 @@ class FileResult:
     chunks: int = 0
     from_cache: bool = False
     skipped: str = ""  # why the file was left out, if it was
+    typed_pages: list[int] = field(default_factory=list)  # pages read from a checked transcript
+    transcript: str = ""  # a transcript that was not used, and why
 
 
 @dataclass
@@ -94,14 +96,30 @@ def _file_chunks(
         result.skipped = "content changed since it was approved; review it again"
     elif analysis and analysis.duplicate_of:
         result.skipped = "exact copy of another file"
-    elif local.suffix.lower() != ".pdf":
-        result.skipped = "only PDFs are parsed so far"
     if result.skipped:
         return []
     try:
-        parsed, result.from_cache = parse.parse_file(local, sha256, cache_dir, reader)
+        typed = transcript.load(sha256, files.data_dir / config.TRANSCRIPTS_DIR.name)
+    except transcript.TranscriptError as error:
+        typed, result.transcript = None, f"not used: {error}"
+    if typed and not typed.checked:
+        typed, result.transcript = None, "not used yet: the owner has not checked it (checked: no)"
+    is_pdf = local.suffix.lower() == ".pdf"
+    if not is_pdf and not typed:
+        result.skipped = "only PDFs are parsed so far (a checked transcript would make it usable)"
+        return []
+    try:
+        parsed = None
+        if is_pdf:
+            parsed, result.from_cache = parse.parse_file(local, sha256, cache_dir, reader)
+        if typed:
+            parsed = transcript.apply(parsed, typed)
+            result.typed_pages = sorted(typed.pages)
     except parse.ParseError as error:
         result.skipped = f"could not be parsed: {error}"
+        return []
+    except transcript.TranscriptError as error:
+        result.skipped = f"transcript cannot be used: {error}"
         return []
     source = chunker.Source(
         course_code=course_code,
@@ -179,6 +197,11 @@ def format_report(summary: IndexSummary) -> str:
     for f in used:
         poor_pages = ", ".join(map(str, f.poor_pages)) or "-"
         lines.append(f"| {f.path} | {f.pages} | {poor_pages} | {f.chunks} |")
+    typed = [f for f in used if f.typed_pages or f.transcript]
+    if typed:
+        lines += ["", "## Transcripts", ""]
+        lines += [f"- {f.path}: " + (f"pages {', '.join(map(str, f.typed_pages))} typed by hand"
+                                     if f.typed_pages else f"transcript {f.transcript}") for f in typed]
     if summary.skipped:
         lines += ["", "## Skipped", ""]
         lines += [f"- {f.path}: {f.skipped}" for f in summary.skipped]

@@ -3,7 +3,7 @@
     python -m streamlit run scripts/admin_app.py
 
 Files: approve documents and correct their labels (review), blind hand labels,
-and the chunks of any parsed file. Course content: topics and PYQ tags, lessons,
+the chunks of any parsed file, and typed transcripts of handwritten pages. Course content: topics and PYQ tags, lessons,
 practice questions and hints, mock papers. Each page is the same review page as
 before (each can still be run on its own); this app only puts them under one
 sidebar. It runs on the laptop because it reads the course files and the laptop
@@ -17,6 +17,7 @@ PAGES = {
         ("review_app.py", "Approve files and correct labels"),
         ("label_app.py", "Hand labels (blind)"),
         ("chunks_app.py", "Chunks of a parsed file"),
+        ("transcripts_app.py", "Typed transcripts of handwriting"),
     ],
     "Course content": [
         ("topics_app.py", "Topics and PYQ tags"),

@@ -38,6 +38,27 @@ Pick a file and a page: the page image is shown next to the chunks made from it.
 | `little_text` | Very little text, such as a slide with only a picture |
 | `garbled` | The text does not look like words: recognition probably failed (poor) |
 
+## 2b. Typed transcripts of handwriting (Phase 9)
+
+OCR cannot read most handwriting. A handwritten page can be typed out instead: the transcript is used in place of what the parser found on those pages, and the other pages keep their parsed text. A photo (`.jpg`, `.png`), which is otherwise skipped, can be used through a transcript of its whole page.
+
+A transcript is a Markdown file named after the content hash (`sha256` in the review file) of the file it types out, so it only applies to that exact version: `data/transcripts/<sha256>.md`.
+
+```markdown
+<!-- PrepPath transcript
+file: CE351/Quizzes/Solutions/1.pdf
+checked: no
+-->
+
+## Page 1
+
+Text of page 1. A blank line starts a new paragraph.
+
+### A heading inside the page
+```
+
+Check each one on the admin app (**Files → Typed transcripts of handwriting**, or `python -m streamlit run scripts/transcripts_app.py`): every typed page is shown next to a picture of the original. A transcript counts only after you press **mark as checked** (`checked: yes`). Then run the index again (`python -m scripts.pipeline run --course <code> --from index`). The index report lists the typed pages, and any transcript that was not used and why. `data/` is never committed, so transcripts stay on the laptop like the files they type out.
+
 ## 3. Compare embedding models (step 8)
 
 Write a question set first: each question with the file and page that answers it.
@@ -73,6 +94,6 @@ The first run downloads the candidate models (about 1.2 GB in total). The result
 - **Some PDFs use fonts whose symbols cannot be decoded** (shown as `�`, or μ appearing as `=`). Those pages are flagged `garbled`.
 - **Search does not yet treat 𝐻 and H as the same letter.** The chunk text keeps the characters as found; whether to normalize it before embedding is a question for the model comparison.
 - **Pictures are not described.** Diagrams are only reachable through their page.
-- Only PDFs are parsed. All 61 approved CE 361 files are PDFs.
+- Only PDFs are parsed. A photo is used only through a checked transcript.
 - Docling sometimes puts a slide's title after its bullet points; the chunker still uses it as the slide's heading.
 - The index is only on this laptop. Uploading to Qdrant Cloud waits for written permission from the instructors.
