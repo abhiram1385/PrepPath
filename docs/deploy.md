@@ -138,10 +138,27 @@ Close the chat app before uploading: only one program can open the local index a
 4. `scripts.check_supabase run` now also checks that visitors cannot read `lessons` and that students can read but not change it.
 5. After a push that changes several files, the running app can mix new and old code (for example a `TypeError` at a call whose arguments changed). Reboot it: share.streamlit.io, the app's **⋮** menu, **Reboot**. Students are logged out by a reboot.
 
+## 10. Study plan and practice (Phase 7)
+
+1. **SQL Editor**: paste the whole of `supabase/migrations/0004_phase7.sql` and run it. It adds practice columns to `questions` (read-only for students, as before) and four tables for each student's own study data: `study_settings`, `mastery`, `attempts` and `lesson_reads`. A student can read and write only their own rows. Check in the **Table Editor** that the four tables are listed.
+2. Review the practice questions and past-paper hints on the laptop (`scripts/practice_app.py`, see [practice.md](practice.md)). Only approved ones are written.
+3. Show what would be written, then write it (same secret key as section 8):
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.practice publish --course CE361
+   .\.venv\Scripts\python.exe -m scripts.practice publish --course CE361 --write
+   ```
+
+   This writes all of the course's question rows. `scripts.topics publish --write` writes only the past-paper rows (without hints), so run `scripts.practice publish --write` after it.
+4. `scripts.check_supabase run` now also checks that visitors cannot read the four study tables.
+5. After pushing, reboot the app (section 9, step 5). The app now opens on **Today's plan**; the chat is the **Ask** page.
+6. Before inviting students: the two-account check. Log in as two test accounts in two browsers; each sets a different exam date and answers a practice question. Each must see only their own plan and answers.
+
 ## How the protection works
 
 - The app only ever holds the **publishable** key and the student's own login token (a test fails if app code mentions the secret key). The secret key stays in the laptop's `.env` for publishing topics. Every database call runs as that student, so row-level security decides what it can read or write.
 - The daily cap (`DAILY_MESSAGE_CAP`, 30 questions a day, India time) is counted by a database function; students cannot change their count.
 - Supabase's per-IP limits are shared by every student, because all requests come from the app's host. The app adds its own per-username limits: 5 wrong passwords or codes in 15 minutes, 3 code emails an hour. These live in the app's memory and reset when it restarts.
 - Supabase's own session time limits are paid features, so the app logs a student out after an hour without activity or 12 hours in all.
+- Study data (exam date, hours, mastery, answer results, lessons marked studied) is stored per student, readable and writable only by that student. What was typed as an answer is not stored.
 - The chat itself is not stored. Reports keep the question, reply and sources the student chose to send; the error log never holds question text.

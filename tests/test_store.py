@@ -68,6 +68,26 @@ class StoreTest(unittest.TestCase):
         self.assertFalse({"insert", "upsert", "update", "delete"} & set(names))
         self.assertIn(("eq", ("course_code", "XY101"), {}), client.calls)
 
+    def test_study_data_rows_and_no_user_id_from_the_app(self):
+        from datetime import date
+        client = FakeClient([{"topic_id": "rain", "mastery": 0.5}])
+        store = SupabaseStore(client)
+        self.assertEqual(store.mastery("XY101"), {"rain": 0.5})
+        store.save_study_settings("XY101", exam_date=date(2026, 12, 20), daily_hours=2.5)
+        store.save_mastery("XY101", {"rain": 0.65432})
+        store.save_mastery("XY101", {})  # nothing to write: no call
+        store.save_attempt("XY101", "rain", "rain-g1", "practice", 1.0, hints_used=2)
+        store.mark_lesson_read("XY101", "rain")
+        written = [(name, args, kwargs) for name, args, kwargs in client.calls if name in ("upsert", "insert")]
+        settings, mastery_rows, attempt, read = (args[0] for _, args, _ in written)
+        self.assertEqual(settings, {"course_code": "XY101", "exam_date": "2026-12-20", "daily_hours": 2.5})
+        self.assertFalse(written[0][2]["default_to_null"])  # fields left out keep their value
+        self.assertEqual(mastery_rows, [{"course_code": "XY101", "topic_id": "rain", "mastery": 0.6543}])
+        self.assertEqual((attempt["kind"], attempt["hints_used"], attempt["self_marked"]), ("practice", 2, False))
+        self.assertTrue(written[3][2]["ignore_duplicates"])
+        for row in (settings, *mastery_rows, attempt, read):
+            self.assertNotIn("user_id", row)  # the database fills it from the login
+
     def test_failures(self):
         with self.assertRaises(StoreError):
             SupabaseStore(FakeClient(fail=True)).use_message()

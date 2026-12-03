@@ -86,7 +86,9 @@ def question_rows(course_code: str, questions: list[Question]) -> list[dict]:
 def publish(client, course_code: str, topics: list[dict], questions: list[dict]) -> PublishResult:
     """Make Supabase hold exactly these rows for the course. client: a secret-key client."""
     topics_removed = _mirror(client, "topics", "topic_id", course_code, topics)
-    questions_removed = _mirror(client, "questions", "question_id", course_code, questions)
+    # Only past-paper rows: generated practice questions are published by scripts.practice.
+    questions_removed = _mirror(client, "questions", "question_id", course_code, questions,
+                                where={"source": "pyq"})
     return PublishResult(len(topics), topics_removed, len(questions), questions_removed)
 
 
@@ -126,11 +128,17 @@ class PublishedCopy:
         return sorted(rows, key=lambda r: r["question_id"])
 
 
-def _mirror(client, table: str, key: str, course_code: str, rows: list[dict]) -> int:
+def _mirror(client, table: str, key: str, course_code: str, rows: list[dict],
+            where: dict | None = None) -> int:
+    """Upsert `rows`, then delete the course's rows (limited to `where`, column ->
+    value) that are not among them. Returns how many were deleted."""
     for start in range(0, len(rows), BATCH):
         client.table(table).upsert(rows[start : start + BATCH], on_conflict=f"course_code,{key}",
                                    returning=ReturnMethod.minimal).execute()
-    present = client.table(table).select(key).eq("course_code", course_code).execute().data or []
+    query = client.table(table).select(key).eq("course_code", course_code)
+    for column, value in (where or {}).items():
+        query = query.eq(column, value)
+    present = query.execute().data or []
     keep = {row[key] for row in rows}
     stale = [row[key] for row in present if row[key] not in keep]
     for start in range(0, len(stale), BATCH):

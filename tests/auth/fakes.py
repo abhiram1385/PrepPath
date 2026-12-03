@@ -53,6 +53,10 @@ class FakeStore:
         self.students: list[str] = []
         self.reports: list[tuple] = []
         self.errors: list[tuple] = []
+        self.settings: dict = {}
+        self.mastery_values: dict = {}
+        self.attempt_rows: list[dict] = []
+        self.reads: dict = {}
 
     def save_student(self, username):
         self.students.append(username)
@@ -85,3 +89,34 @@ class FakeStore:
 
     def lessons(self, course_code):
         return [r for r in self.lesson_rows if r["course_code"] == course_code]
+
+    # Phase 7: one student's study data, kept in memory
+    def study_settings(self, course_code):
+        if self.fail:
+            raise StoreError("The PrepPath database could not be reached. Try again in a minute.")
+        return self.settings.get(course_code)
+
+    def save_study_settings(self, course_code, **fields):
+        row = self.settings.setdefault(course_code, {"course_code": course_code, "diagnostic_done": False,
+                                                     "focus_topic": ""})
+        row.update({k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()})
+
+    def mastery(self, course_code):
+        return dict(self.mastery_values.get(course_code, {}))
+
+    def save_mastery(self, course_code, values):
+        self.mastery_values.setdefault(course_code, {}).update(values)
+
+    def save_attempt(self, course_code, topic_id, question_id, kind, score, self_marked=False, hints_used=0):
+        self.attempt_rows.append({"course_code": course_code, "topic_id": topic_id, "question_id": question_id,
+                                  "kind": kind, "score": score, "self_marked": self_marked,
+                                  "hints_used": hints_used})
+
+    def attempts(self, course_code):
+        return [a for a in self.attempt_rows if a["course_code"] == course_code]
+
+    def lessons_read(self, course_code):
+        return set(self.reads.get(course_code, set()))
+
+    def mark_lesson_read(self, course_code, topic_id):
+        self.reads.setdefault(course_code, set()).add(topic_id)

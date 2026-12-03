@@ -1,0 +1,86 @@
+"""Laptop mode's store (no login): the course data last published from the laptop,
+and one local student's study data in a JSON file under data/ (never committed).
+
+It has the same methods as the Supabase store, so the owner can try the whole
+student flow on the laptop, exactly as published, without the app holding any
+key. Laptop mode is for the laptop only (PREPPATH_NO_LOGIN=1).
+"""
+
+import json
+from pathlib import Path
+
+from preppath.files import replace_file
+from preppath.lessons.publish import PublishedLessons
+from preppath.practice.publish import PublishedQuestions
+from preppath.topics.publish import PublishedCopy
+
+
+class LaptopStore:
+    def __init__(self, topics_dir: Path, lessons_dir: Path, practice_dir: Path, study_file: Path):
+        self._topics = PublishedCopy(topics_dir)
+        self._lessons = PublishedLessons(lessons_dir)
+        self._questions = PublishedQuestions(practice_dir)
+        self.study_file = Path(study_file)
+
+    # course data, as published
+    def topics(self) -> list[dict]:
+        return self._topics.topics()
+
+    def questions(self, course_code: str) -> list[dict]:
+        published = self._questions.questions(course_code)
+        return published if published is not None else self._topics.questions(course_code)
+
+    def lessons(self, course_code: str) -> list[dict]:
+        return self._lessons.lessons(course_code)
+
+    # one local student's study data
+    def study_settings(self, course_code: str) -> dict | None:
+        return self._read()["settings"].get(course_code)
+
+    def save_study_settings(self, course_code: str, **fields) -> None:
+        data = self._read()
+        row = data["settings"].setdefault(course_code, {"course_code": course_code, "diagnostic_done": False,
+                                                        "focus_topic": ""})
+        row.update({k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()})
+        self._write(data)
+
+    def mastery(self, course_code: str) -> dict[str, float]:
+        return dict(self._read()["mastery"].get(course_code, {}))
+
+    def save_mastery(self, course_code: str, values: dict[str, float]) -> None:
+        data = self._read()
+        data["mastery"].setdefault(course_code, {}).update({t: round(float(m), 4) for t, m in values.items()})
+        self._write(data)
+
+    def save_attempt(self, course_code: str, topic_id: str, question_id: str, kind: str, score: float,
+                     self_marked: bool = False, hints_used: int = 0) -> None:
+        data = self._read()
+        data["attempts"].append({"course_code": course_code, "topic_id": topic_id, "question_id": question_id,
+                                 "kind": kind, "score": score, "self_marked": self_marked,
+                                 "hints_used": hints_used})
+        self._write(data)
+
+    def attempts(self, course_code: str) -> list[dict]:
+        return [a for a in self._read()["attempts"] if a["course_code"] == course_code]
+
+    def lessons_read(self, course_code: str) -> set[str]:
+        return set(self._read()["reads"].get(course_code, []))
+
+    def mark_lesson_read(self, course_code: str, topic_id: str) -> None:
+        data = self._read()
+        reads = data["reads"].setdefault(course_code, [])
+        if topic_id not in reads:
+            reads.append(topic_id)
+        self._write(data)
+
+    def _read(self) -> dict:
+        empty = {"settings": {}, "mastery": {}, "attempts": [], "reads": {}}
+        if not self.study_file.exists():
+            return empty
+        return {**empty, **json.loads(self.study_file.read_text(encoding="utf-8"))}
+
+    def _write(self, data: dict) -> None:
+        self.study_file.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.study_file.with_suffix(".tmp")
+        temporary.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        replace_file(temporary, self.study_file)

@@ -104,10 +104,10 @@ class Lesson:
 def lesson_prompt(topic, prerequisites: list[str], passages: list[Passage],
                   feedback: str = "") -> str:
     """`feedback` is the owner's note on an earlier version marked "redo"."""
-    quoted = "\n\n".join(f"{p.label()}\n{_quote(p.text)}" for p in passages)
-    owner = (f"The course owner asked for this lesson to be written again: {_quote(feedback)}\n"
+    quoted = "\n\n".join(f"{p.label()}\n{quote(p.text)}" for p in passages)
+    owner = (f"The course owner asked for this lesson to be written again: {quote(feedback)}\n"
              if feedback.strip() else "")
-    return (f"Topic: {_quote(topic.name)}\nWhat it covers: {_quote(topic.description)}\n"
+    return (f"Topic: {quote(topic.name)}\nWhat it covers: {quote(topic.description)}\n"
             f"Students already studied: {', '.join(prerequisites) or 'nothing'}\n{owner}\n"
             f"<passages>\n{quoted}\n</passages>")
 
@@ -130,7 +130,7 @@ def check(content: dict, passages: list[Passage]) -> list[str]:
 
     def numbers_ok(where: str, text: str, cites: list[int]) -> None:
         cited = " ".join(texts[c] for c in cites)
-        missing = sorted({n for n in NUMBER.findall(text) if not _trivial(n) and n not in cited})
+        missing = sorted({n for n in NUMBER.findall(text) if not trivial(n) and n not in cited})
         if missing and cites:
             notes.append(f"{where}: {', '.join(missing)} not found in the cited passages")
 
@@ -194,10 +194,10 @@ def load(path: Path) -> Lesson:
     return Lesson(**json.loads(Path(path).read_text(encoding="utf-8")))
 
 
-def _trivial(number: str) -> bool:
+def trivial(number: str) -> bool:
     """Small whole numbers (step counts, exponents, 'two gauges') need no source."""
     return number.isdigit() and int(number) <= 10
 
 
-def _quote(text: str) -> str:
+def quote(text: str) -> str:
     return text.replace("<", "‹").replace(">", "›")

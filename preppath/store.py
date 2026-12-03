@@ -1,6 +1,7 @@
 """The student's data in Supabase (Phase 4): profile, daily cap, reports, errors;
-and the course data every signed-in student may read (Phase 5): topics and
-reviewed past-paper questions.
+the course data every signed-in student may read (Phases 5 to 7): topics,
+reviewed questions and approved lessons; and each student's own study data
+(Phase 7): settings, mastery, practice attempts and lessons read.
 
 Every call runs as the signed-in student with the publishable key, so the
 database's row-level security decides what each call may read or write (see
@@ -44,6 +45,23 @@ class Store(Protocol):
     def questions(self, course_code: str) -> list[dict]: ...
 
     def lessons(self, course_code: str) -> list[dict]: ...
+
+    def study_settings(self, course_code: str) -> dict | None: ...
+
+    def save_study_settings(self, course_code: str, **fields) -> None: ...
+
+    def mastery(self, course_code: str) -> dict[str, float]: ...
+
+    def save_mastery(self, course_code: str, values: dict[str, float]) -> None: ...
+
+    def save_attempt(self, course_code: str, topic_id: str, question_id: str, kind: str,
+                     score: float, self_marked: bool = False, hints_used: int = 0) -> None: ...
+
+    def attempts(self, course_code: str) -> list[dict]: ...
+
+    def lessons_read(self, course_code: str) -> set[str]: ...
+
+    def mark_lesson_read(self, course_code: str, topic_id: str) -> None: ...
 
 
 UNAVAILABLE = "The PrepPath database could not be reached. Try again in a minute."
@@ -102,6 +120,63 @@ class SupabaseStore:
         response = self._run(lambda: self._client.table("lessons").select("*")
                              .eq("course_code", course_code).order("lesson_id").execute())
         return response.data or []
+
+    # --- Phase 7: the student's own study data (row-level security: own rows only)
+
+    def study_settings(self, course_code: str) -> dict | None:
+        response = self._run(lambda: self._client.table("study_settings").select("*")
+                             .eq("course_code", course_code).execute())
+        rows = response.data or []
+        return rows[0] if rows else None
+
+    def save_study_settings(self, course_code: str, **fields) -> None:
+        """Insert or change the student's settings: exam_date (date or ISO text),
+        daily_hours, diagnostic_done, focus_topic. Fields left out keep their value
+        (or their default in a new row)."""
+        row = {"course_code": course_code, **fields}
+        if hasattr(row.get("exam_date"), "isoformat"):
+            row["exam_date"] = row["exam_date"].isoformat()
+        self._run(lambda: self._client.table("study_settings")
+                  .upsert(row, on_conflict="user_id,course_code", default_to_null=False,
+                          returning=ReturnMethod.minimal).execute())
+
+    def mastery(self, course_code: str) -> dict[str, float]:
+        response = self._run(lambda: self._client.table("mastery").select("topic_id,mastery")
+                             .eq("course_code", course_code).execute())
+        return {r["topic_id"]: float(r["mastery"]) for r in response.data or []}
+
+    def save_mastery(self, course_code: str, values: dict[str, float]) -> None:
+        if not values:
+            return
+        rows = [{"course_code": course_code, "topic_id": t, "mastery": round(float(m), 4)}
+                for t, m in values.items()]
+        self._run(lambda: self._client.table("mastery")
+                  .upsert(rows, on_conflict="user_id,course_code,topic_id",
+                          returning=ReturnMethod.minimal).execute())
+
+    def save_attempt(self, course_code: str, topic_id: str, question_id: str, kind: str,
+                     score: float, self_marked: bool = False, hints_used: int = 0) -> None:
+        self._run(lambda: self._client.table("attempts").insert({
+            "course_code": course_code, "topic_id": topic_id, "question_id": question_id,
+            "kind": kind, "score": score, "self_marked": self_marked, "hints_used": hints_used,
+        }, returning=ReturnMethod.minimal).execute())
+
+    def attempts(self, course_code: str) -> list[dict]:
+        response = self._run(lambda: self._client.table("attempts")
+                             .select("topic_id,question_id,kind,score,self_marked,hints_used,created_at")
+                             .eq("course_code", course_code).order("created_at").execute())
+        return response.data or []
+
+    def lessons_read(self, course_code: str) -> set[str]:
+        response = self._run(lambda: self._client.table("lesson_reads").select("topic_id")
+                             .eq("course_code", course_code).execute())
+        return {r["topic_id"] for r in response.data or []}
+
+    def mark_lesson_read(self, course_code: str, topic_id: str) -> None:
+        self._run(lambda: self._client.table("lesson_reads")
+                  .upsert({"course_code": course_code, "topic_id": topic_id},
+                          on_conflict="user_id,course_code,topic_id", ignore_duplicates=True,
+                          returning=ReturnMethod.minimal).execute())
 
     def _run(self, call):
         try:

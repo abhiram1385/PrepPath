@@ -12,6 +12,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from app import chat_page
+from app.study import ASK
 from preppath import config, store
 from preppath.auth import accounts
 from preppath.chat.search import Searcher
@@ -33,6 +34,11 @@ class AppTestCase(unittest.TestCase):
             {"code": "ZZ999", "name": "Z", "drive_folders": [link]},
         ]}), encoding="utf-8")
         self.patch(config, "COURSES_FILE", self.courses)
+        # laptop mode's store: never the real published copies or study data
+        self.patch(config, "TOPICS_DIR", Path(folder.name) / "topics")
+        self.patch(config, "LESSONS_DIR", Path(folder.name) / "lessons")
+        self.patch(config, "PRACTICE_DIR", Path(folder.name) / "practice")
+        self.patch(config, "LAPTOP_STUDY_FILE", Path(folder.name) / "laptop_study.json")
         self.client, embedder = make_index()
         self.addCleanup(self.client.close)
         self.searcher = Searcher(self.client, COLLECTION, embedder, FakeReranker())
@@ -54,8 +60,11 @@ class AppTestCase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def start(self):
+    def start(self, page=ASK):
+        """The app, opened on one page (the chat tests start on Ask; the app's own default is Today's plan)."""
         app = AppTest.from_file(APP, default_timeout=30)
+        if page is not None:
+            app.session_state["page"] = page
         app.run()
         self.ok(app)
         return app
@@ -192,6 +201,7 @@ class LoginTest(LoginTestCase):
         text = self.markdown(app)
         self.assertIn("What PrepPath stores", text)
         self.assertIn("never stores or logs it", text)
+        self.assertIn("your mastery of each topic", text)
         self.assertIn("on servers in Tokyo, Japan", text)
         self.assertIn("nothing is sent to an AI provider", text)
         self.assertIn("Do not use your IITK password", app.warning[0].value)

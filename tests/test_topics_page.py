@@ -41,11 +41,11 @@ LESSONS = [{"course_code": "XY101", "lesson_id": "floods.detailed", "topic_id": 
 
 class TopicPageChecks:
     def open_topics(self, app):
-        app.sidebar.radio(key="page").set_value("Topics").run()
+        app.sidebar.radio(key="page").set_value("Learn").run()
         self.ok(app)
 
     def check_page(self, app):
-        self.assertEqual(app.title[0].value, "Topics")
+        self.assertEqual(app.title[0].value, "Learn")
         self.assertIn("only 4 past papers", app.info[0].value)
         rows = app.dataframe[0].value
         self.assertEqual(list(rows["Topic"]), ["Rain", "Floods", "Wells"])

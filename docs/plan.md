@@ -13,9 +13,30 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 4 | Login and first deployment | Done, approved on 2026-12-03. Two-account check, 5-student test and demo video still open |
 | 5 | Topics and PYQs | Done (approved 2026-12-03) |
 | 6 | Lessons | Done (approved 2026-12-03) |
-| 7 | Diagnosis, practice and planner | Not started |
+| 7 | Diagnosis, practice and planner | Built, reviewed and published; laptop flow works. Deployed check and a few redone questions open (plan approved 2026-12-03) |
 | 8 | Mock paper | Not started |
 | 9 | Complete and ship | Not started |
+
+## Phase 7 plan (approved 2026-12-03)
+
+Goal: on the deployed app, a student picks a course, sets the exam date and daily hours, takes a 10-minute diagnostic, gets a day-by-day plan, practises with hints, and sees mastery and the plan update after each practice.
+
+What the data allows: the 39 reviewed past-paper questions are uneven: 4 topics have none (Transpiration, Infiltration indices, Synthetic hydrograph, Steady flow to a well) and 6 have one. A diagnostic and practice for every topic need new questions made from the course pages.
+
+1. Generated practice questions (laptop, Gemini): about 4 per topic from the topic's citable passages, like the lessons: 2 quick multiple-choice questions (diagnostic and quick checks) and 2 practice questions (numerical where the topic has numericals), each with a hint, a next step and a full solution, citing its pages, labelled generated.
+2. Our checks: valid citations; numbers found in the cited pages; exactly one correct option; for numericals the model gives the calculation as an expression and our own restricted calculator (arithmetic and math functions only, never generated code) computes the answer and compares. Failures become notes.
+3. Hints for past-paper questions with a solution: a hint and a next step, so the hint ladder works for them too.
+4. Owner review page: approve, reject or redo. Students see approved questions only.
+5. Diagnostic (10 minutes): one quick multiple-choice question per topic (21, about 30 seconds each), with "not studied yet" counting as 0. Starting mastery = that score (0 or 1).
+6. Mastery: new = 0.7 x old + 0.3 x score after each practice. Multiple choice and numericals marked by code (numericals within a tolerance in config.py); past-paper theory and derivation questions self-marked after the solution (got it / partly / not), labelled as such. Prerequisite trace: on failure, test parent topics until the earliest weak one, which the plan moves up.
+7. Planner (our own code): priority = blended PYQ weight x (1 - mastery); prerequisites first; minimum and maximum time per topic in config.py; never more than the daily hours until the exam; if time is short, say which topics are dropped (never keep a topic while dropping its prerequisite). Daily tasks: learn a lesson, practise a topic. Recalculated after each practice.
+8. Screens (the spec's four): Today's plan (setup, diagnostic, today's tasks, progress, readiness = PYQ-weighted mean mastery), Learn (the Topics page), Practice (questions, hint ladder, marking), Ask (the doubt chat).
+9. Database (migration 0004): per-student settings, mastery, attempts and finished tasks, each student reading and writing only their own rows; new question columns (options, answer, hint, next step, review status), read-only for students. The two-account check runs before students are invited.
+10. Tests for every module (planner edge cases: too little time, zero hours, a past exam date), the question-check pass rate and the owner's review, one full student flow on the deployed app with a test account, docs.
+
+No AI calls while students use it: marking, mastery and planning are our own code; questions and hints are made once on the laptop (about 25 to 30 Gemini calls).
+
+Done when: on the live app a student can set the exam date and hours, take the diagnostic, get a plan that respects prerequisites and hours, practise with hints, and see mastery, the plan and readiness update; students see only owner-approved questions.
 
 ## Phase 6 plan (approved 2026-12-03; phase approved 2026-12-03)
 

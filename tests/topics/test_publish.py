@@ -88,6 +88,9 @@ class PublishTest(unittest.TestCase):
                       client.calls)
         upserts = [c for c in client.calls if c[0] == "questions" and c[1][0] == "upsert"]
         self.assertEqual([c[1][1] for c in upserts], [200, 200, 50])  # in batches
+        # only past-paper rows are candidates for removal: generated ones belong to scripts.practice
+        self.assertIn(("questions", ("select", "question_id"), [("course_code", "CE361"), ("source", "pyq")]),
+                      client.calls)
 
 
 class PublishedCopyTest(unittest.TestCase):

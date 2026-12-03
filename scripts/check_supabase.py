@@ -20,7 +20,8 @@ from dataclasses import dataclass
 
 from preppath import config
 
-TABLES = ("students", "usage", "reports", "errors", "topics", "questions", "lessons")
+TABLES = ("students", "usage", "reports", "errors", "topics", "questions", "lessons",
+          "study_settings", "mastery", "attempts", "lesson_reads")  # the last four: Phase 7, own rows only
 COURSE_TABLES = ("topics", "questions", "lessons")  # Phases 5 and 6: read-only for students
 HOOK_PROBE = "preppath-hook-check-{}@example.com"
 

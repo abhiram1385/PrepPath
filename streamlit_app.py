@@ -2,18 +2,21 @@
 
 Students log in first (Phase 4). The app fails closed: without the Supabase
 settings it shows a setup message instead of opening without login. On the
-laptop only, PREPPATH_NO_LOGIN=1 in .env opens the chat without login.
+laptop only, PREPPATH_NO_LOGIN=1 in .env opens the app without login, with the
+data last published from the laptop and one local student's study data.
+
+Four pages (Phase 7): Today's plan, Learn, Practice and Ask (the doubt chat).
 """
 
 import os
 
 import streamlit as st
 
-from app import chat_page, login_page, topics_page
+from app import chat_page, login_page, plan_page, practice_page, topics_page
+from app.study import LEARN, PAGES, PLAN, PRACTICE
 from preppath import config
 
 NO_LOGIN = "PREPPATH_NO_LOGIN"
-CHAT, TOPICS = "Doubt chat", "Topics"
 
 
 def main() -> None:
@@ -21,13 +24,10 @@ def main() -> None:
     load_settings()
     if os.environ.get(NO_LOGIN, "").strip() == "1":
         st.caption("Login is off (laptop mode, PREPPATH_NO_LOGIN=1).")
-        if choose_page() == TOPICS:
-            from preppath.lessons.publish import PublishedLessons  # what was last published
-            from preppath.topics.publish import PublishedCopy
+        from preppath.practice.laptop import LaptopStore  # what was last published, plus local study data
 
-            topics_page.main(PublishedCopy(config.TOPICS_DIR), PublishedLessons(config.LESSONS_DIR))
-        else:
-            chat_page.main()
+        laptop = LaptopStore(config.TOPICS_DIR, config.LESSONS_DIR, config.PRACTICE_DIR, config.LAPTOP_STUDY_FILE)
+        show(choose_page(), laptop, chat_store=None)
         return
     try:
         accounts = session_accounts()
@@ -59,14 +59,26 @@ def main() -> None:
             st.rerun()
         with st.expander("Privacy"):
             login_page.privacy_notice(chat_page.llm_on())
-    if page == TOPICS:
-        topics_page.main(store, store)
+    show(page, store, chat_store=store)
+
+
+def show(page: str, store, chat_store) -> None:
+    if page == PLAN:
+        plan_page.main(store)
+    elif page == LEARN:
+        topics_page.main(store, store, study=store)
+    elif page == PRACTICE:
+        practice_page.main(store)
+    elif chat_store is None:  # laptop mode: the chat without the daily cap or reports
+        chat_page.main()
     else:
-        chat_page.main(store)
+        chat_page.main(chat_store)
 
 
 def choose_page() -> str:
-    return st.sidebar.radio("Page", (CHAT, TOPICS), key="page")
+    if st.session_state.get("page") not in PAGES:
+        st.session_state["page"] = PLAN
+    return st.sidebar.radio("Page", PAGES, key="page")
 
 
 def load_settings() -> None:

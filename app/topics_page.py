@@ -1,4 +1,4 @@
-"""The topics screen (Phase 5): a course's reviewed topics, read-only.
+"""The Learn screen (Phases 5 and 6): a course's reviewed topics and lessons.
 
 Shows each topic's place in the study order, its prerequisites, how much of past
 exams it takes (PYQ weight, with the papers and marks behind it) and how well the
@@ -7,7 +7,9 @@ past-paper questions.
 
 `source` (topics, questions) and `lesson_source` (lessons) are the student's store
 (Supabase, read-only tables) or, in laptop mode, the copies of the rows last
-published from the laptop. Text from the course data is
+published from the laptop. With a `study` store (Phase 7) the student can mark a
+lesson as studied, which the plan then counts, and the topic opened from
+Today's plan is shown open. Text from the course data is
 shown as plain text, never as Markdown.
 """
 
@@ -28,8 +30,8 @@ COVERAGE = {
 EXAMS = {"midsem": "Midsem", "endsem": "Endsem", "quiz": "Quiz"}
 
 
-def main(source, lesson_source) -> None:
-    st.title("Topics")
+def main(source, lesson_source, study=None) -> None:
+    st.title("Learn")
     st.caption("The course's topics in study order: what each needs first, how much past "
                "exams ask about it and how well the course material covers it.")
     try:
@@ -46,6 +48,7 @@ def main(source, lesson_source) -> None:
     try:
         questions = source.questions(code)
         lessons = {r["topic_id"]: r for r in lesson_source.lessons(code) if r["version"] == "detailed"}
+        reads = study.lessons_read(code) if study else None
     except StoreError as error:
         st.error(str(error))
         return
@@ -62,7 +65,8 @@ def main(source, lesson_source) -> None:
     st.subheader("Details")
     for topic in topics:
         details(topic, names, lessons.get(topic["topic_id"]),
-                [q for q in questions if topic["topic_id"] in q["topic_ids"]])
+                [q for q in questions if topic["topic_id"] in q["topic_ids"] and q.get("source", "pyq") == "pyq"],
+                (study, code, reads) if study else None)
 
 
 def weight_note(papers: int) -> None:
@@ -101,9 +105,10 @@ def table(topics: list[dict]) -> None:
     )
 
 
-def details(topic: dict, names: dict, lesson: dict | None, questions: list[dict]) -> None:
+def details(topic: dict, names: dict, lesson: dict | None, questions: list[dict],
+            studied: tuple | None = None) -> None:
     label = f"{topic['study_order']}. {plain(topic['name'])}"
-    with st.expander(label):
+    with st.expander(label, expanded=topic["topic_id"] == st.session_state.get("learn_topic")):
         if topic["description"]:
             st.markdown(plain(topic["description"]))
         needs = [plain(names.get(p, p)) for p in topic["prerequisite_ids"]]
@@ -121,11 +126,25 @@ def details(topic: dict, names: dict, lesson: dict | None, questions: list[dict]
             st.caption("Written by AI from the course material and approved by the course "
                        "owner. Each point cites its source page: check it there.")
             lesson_view.show(lesson["content"], lesson["passages"], key=topic["topic_id"])
+            if studied:
+                mark_studied(topic["topic_id"], *studied)
             st.divider()
         if questions:
             st.markdown(f"**Past-paper questions ({len(questions)})**")
         for q in questions:
             question(q, topic["topic_id"])
+
+
+def mark_studied(topic_id: str, store, code: str, reads: set[str]) -> None:
+    if topic_id in reads:
+        st.caption("You marked this lesson as studied: your plan now gives this topic practice only.")
+    elif st.button("I've studied this lesson", key=f"read_{topic_id}"):
+        try:
+            store.mark_lesson_read(code, topic_id)
+        except StoreError as error:
+            st.error(str(error))
+            return
+        st.rerun()
 
 
 def question(q: dict, topic_id: str) -> None:

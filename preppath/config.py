@@ -215,6 +215,35 @@ LESSON_PASSAGE_CHARS = 30000
 LESSON_MIN_CHARS = 800
 LESSON_MAX_OUTPUT_TOKENS = 16384  # one detailed lesson as JSON
 
+# --- Phase 7: practice, mastery and the planner ---
+PRACTICE_DIR = DATA_DIR / "practice"
+# Laptop mode only: one local student's study data (never committed: data/ is ignored).
+LAPTOP_STUDY_FILE = DATA_DIR / "laptop_study.json"
+# A numerical answer counts as right within this relative error (2%), which
+# allows for rounding in intermediate steps.
+NUMERIC_TOLERANCE = 0.02
+# Generated questions per topic: quick multiple-choice questions (the
+# diagnostic uses one per topic) and practice questions.
+PRACTICE_QUICK_QUESTIONS = 2
+PRACTICE_QUESTIONS = 2
+PRACTICE_MAX_OUTPUT_TOKENS = 16384
+# Numbers a numerical's calculation may use without the question stating them:
+# unit conversions (minutes, hours, days, cm, km2 in hectares and m2, years, mm per inch).
+UNIT_FACTORS = (60, 100, 1000, 3600, 86400, 24, 365, 10000, 1_000_000, 25.4)
+# A past-paper "solution" this short is an answer key ("TRUE", "602", "(c)"),
+# which a hint must not give away.
+ANSWER_KEY_CHARS = 40
+# Mastery after a practice answer = MASTERY_OLD_WEIGHT x old + (1 - it) x score.
+MASTERY_OLD_WEIGHT = 0.7
+# An answer scoring below this is a failure (starts the prerequisite trace).
+PASS_SCORE = 0.5
+# Planner: study time per topic, from the minimum (fully mastered) to the
+# maximum (mastery 0); the share of it spent on the lesson before practice.
+TOPIC_MIN_MINUTES = 30
+TOPIC_MAX_MINUTES = 180
+LEARN_SHARE = 0.4
+PLAN_MIN_TASK_MINUTES = 15  # a task is never split into a piece shorter than this
+
 # Environment variables that each feature needs.
 REQUIRED_SETTINGS = {
     "drive": ("GOOGLE_OAUTH_CLIENT_FILE",),
