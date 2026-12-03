@@ -266,7 +266,7 @@ None yet.
 - Laptop: `scripts/admin_app.py` puts the seven review pages under one sidebar; each was opened in the browser with the real CE 361 data, without errors.
 - The privacy notice now says that admins read reports and errors and see totals.
 - The owner ran `0007_phase9_admin.sql` in the Supabase SQL editor and added their own account as the one admin (`select count(*) from public.admins` = 1, owner's screenshot, 2026-12-03).
-- Not yet: the deployed check of the Admin page.
+- Deployed check (owner's screenshots, 2026-12-03, after pushing 9a and rebooting): **Admin** appears in the owner's sidebar after logging in again. Reported answers: 0 open at first; the owner asked "what is phi index?" on Ask, reported the cited answer with the note "admin check"; the Admin page then showed 1 open with the question, the reply, its source (L9.pdf, page 3) and the note; after **Mark handled** it showed 0 open, 1 handled. Monitoring: 1 account, 6 questions in 14 days (2026-12-03: 1 student, 6 questions), no errors logged. Published content: CE361 with 21 topics, 20 lessons, 39 past-paper questions, 80 generated questions and 2 mock papers, matching what was published.
 
 ## Phase 8 approval (2026-12-03)
 
