@@ -180,6 +180,10 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
     llm = CountedLLM(engine.llm) if engine.llm is not None else None
     chat = Chat(CachedSearch(engine.searcher), code, llm)
     history = [(m["role"], m["text"]) for m in messages]
+    last = messages[-1].get("reply") if messages and messages[-1]["role"] == "assistant" else None
+    # The pages of the answer above, for "explain that again"; not for the hint steps,
+    # which ask the same question again on purpose.
+    previous = last.passages if last is not None and last.kind == ANSWER and not level else []
     messages.append({"role": "student", "text": question, "label": HINT_LABELS.get(level)})
     with st.chat_message("user"):
         st.markdown(plain(question))
@@ -187,7 +191,7 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
         started = time.perf_counter()
         try:
             with st.spinner("Searching your course material…"):
-                prepared = chat.prepare(question, history)
+                prepared = chat.prepare(question, history, previous)
         except Exception as error:  # Qdrant Cloud or the models failed
             if store is not None:
                 store.log_error("search", type(error).__name__)
@@ -233,6 +237,8 @@ def show(message: dict, last: bool, store=None, code: str = "", number: int = 0)
             st.info(reply.text)
         else:
             st.markdown(plain(reply.text))
+        if reply.kind == ANSWER and getattr(reply, "again", False):  # replies kept from before an update lack it
+            st.caption("Explained again from the same pages as the answer above.")
         if reply.kind == ANSWER:
             st.markdown("**Sources**")
         elif reply.passages:

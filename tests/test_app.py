@@ -167,6 +167,20 @@ class ChatPageTest(AppTestCase):
             self.ask(app, "phi index rainfall rate")
         self.assertIn("Try again", app.error[0].value)
 
+    def test_explain_again_uses_the_answer_above(self):
+        self.llm = FakeLLM("The phi index is a rainfall rate [1].",
+                           rewrite="PREVIOUS: Explain the phi index more simply.")
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0}):
+            app = self.start()
+            self.ask(app, "What is the phi index rainfall rate?")
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 1000.0}):  # a new search would refuse
+            self.ask(app, "explain that more simply")
+        self.ok(app)
+        self.assertIn("Mode: explain again", self.llm.sent[-1][0])
+        self.assertIn("<previous_answer>", self.llm.sent[-1][1])
+        self.assertIn("Explained again from the same pages as the answer above.", [c.value for c in app.caption])
+        self.assertNotIn("could not find this", self.markdown(app))
+
 
 
 EMAIL = "teststudent9@iitk.ac.in"

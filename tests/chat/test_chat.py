@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from preppath.chat import chat
 from preppath.chat.chat import ANSWER, ERROR, PAGES, REFUSAL, Chat
@@ -95,6 +96,70 @@ class RewriteTest(unittest.TestCase):
             with self.subTest(llm=llm):
                 self.assertEqual(Chat(None, COURSE, llm).rewrite("why is that?", self.history),
                                  "What is a confined aquifer? why is that?")
+
+    def test_the_model_marks_a_request_to_explain_again(self):
+        llm = FakeLLM(rewrite="PREVIOUS: Explain a confined aquifer more simply.")
+        self.assertEqual(Chat(None, COURSE, llm).understand("explain that more simply", self.history),
+                         ("Explain a confined aquifer more simply.", True))
+        llm = FakeLLM(rewrite="How is a confined aquifer recharged?")
+        self.assertEqual(Chat(None, COURSE, llm).understand("how is it recharged?", self.history),
+                         ("How is a confined aquifer recharged?", False))
+        self.assertIn("PREVIOUS:", chat.prompt.REWRITE_SYSTEM)
+
+    def test_without_the_model_a_rule_spots_a_request_to_explain_again(self):
+        understand = Chat(None, COURSE, None).understand
+        for text in ("explain that more simply", "give me an example", "I don't understand",
+                     "can you elaborate?", "step by step please"):
+            with self.subTest(text=text):
+                self.assertTrue(understand(text, self.history)[1])
+        for text in ("and how is it recharged?", "What is the vadose zone?",
+                     "give an example of an unconfined aquifer in India and explain how its water table "
+                     "changes in the monsoon"):  # long: a new question
+            with self.subTest(text=text):
+                self.assertFalse(understand(text, self.history)[1])
+
+
+class AgainTest(unittest.TestCase):
+    """A follow-up asking to explain the previous answer again uses that answer's pages."""
+
+    def setUp(self):
+        self.client, embedder = make_index()
+        self.addCleanup(self.client.close)
+        self.searcher = Searcher(self.client, COLLECTION, embedder, FakeReranker())
+        first = Chat(self.searcher, COURSE, FakeLLM("The phi index is a rainfall rate [1]."), RERANKED, 0.0)
+        self.first = first.reply("What is the phi index rainfall rate?")
+        self.history = [("student", "What is the phi index rainfall rate?"), ("assistant", self.first.text)]
+
+    def test_explained_again_from_the_same_pages_without_a_search(self):
+        llm = FakeLLM("Simply put, it is the rate above which rain runs off [1].",
+                      rewrite="PREVIOUS: Explain the phi index more simply.")
+        searcher = mock.Mock(wraps=self.searcher)
+        reply = Chat(searcher, COURSE, llm, RERANKED, 1000.0).reply(  # a search would refuse
+            "explain that more simply", self.history, previous=self.first.passages)
+        searcher.search.assert_not_called()
+        self.assertEqual((reply.kind, reply.again), (ANSWER, True))
+        self.assertEqual(reply.passages, self.first.passages)
+        system, sent = llm.sent[-1]
+        self.assertIn("Mode: explain again", system)
+        self.assertIn("Example with made-up numbers", system)
+        self.assertIn("<previous_answer>\nThe phi index is a rainfall rate [1].\n</previous_answer>", sent)
+
+    def test_the_citation_check_still_applies(self):
+        llm = FakeLLM("Something with no source.", rewrite="PREVIOUS: Explain the phi index simply.")
+        reply = Chat(self.searcher, COURSE, llm, RERANKED, 0.0).reply(
+            "explain that more simply", self.history, previous=self.first.passages)
+        self.assertEqual(reply.kind, REFUSAL)
+
+    def test_a_new_question_or_no_previous_answer_goes_through_the_search(self):
+        cases = (
+            (FakeLLM("Off topic [1].", rewrite="What is quicksort?"), self.first.passages),
+            (FakeLLM("Off topic [1].", rewrite="PREVIOUS: Explain it simply."), []),  # last reply not an answer
+        )
+        for llm, previous in cases:
+            with self.subTest(previous=bool(previous)):
+                reply = Chat(self.searcher, COURSE, llm, RERANKED, 1000.0).reply(
+                    "explain that more simply", self.history, previous=previous)
+                self.assertEqual((reply.kind, reply.again), (REFUSAL, False))
 
 
 if __name__ == "__main__":

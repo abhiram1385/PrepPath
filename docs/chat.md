@@ -18,6 +18,8 @@ Pick a course and type a doubt. For each question the app:
 
 **Hint mode** (the toggle): the first reply is a hint; a button asks for the next step, then the full solution.
 
+**Explaining the answer again** (2026-12-04): when the rewrite in step 1 finds that a follow-up only asks to have the previous answer explained again ("explain that more simply", "give me an example", "I don't understand, step by step"), the search is skipped. The LLM gets the previous answer and the pages it cited, and may rephrase, simplify or give an example from them, citing the same pages; made-up numbers in an example are labelled "Example with made-up numbers". The citation check of step 4 still applies, and the reply carries the note "Explained again from the same pages as the answer above". A follow-up that asks anything new ("how is it reduced?") goes through the search and the refusal check as before. Without the model's rewrite, a short message with words like "simpler", "example" or "don't understand" is treated the same way.
+
 ### Answers are off for now
 
 `LLM_ALLOWED = True` in `preppath/config.py` since 2026-12-02, when the owner allowed Gemini (see [evidence.md](evidence.md)). Answers are written only when `GEMINI_API_KEY` is set; without it, or with `LLM_ALLOWED = False`, the app shows the pages that best match the question instead. Search, refusal and links work the same way.
