@@ -153,3 +153,42 @@ class FakeStore:
         for row in getattr(self, "mock_attempt_rows", []):
             if row["id"] == attempt_id:
                 row.update({k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()})
+
+    # Phase 9: admins only, like the database (0007_phase9_admin.sql)
+    admin = False  # a test sets it for an admin account
+    error_rows: list = []  # the error log as an admin reads it (set by a test)
+    usage_rows: list = []  # daily totals (set by a test)
+    student_count = 0
+
+    def _admin_only(self):
+        if not self.admin:
+            raise StoreError("The PrepPath database could not be reached. Try again in a minute.")
+
+    def is_admin(self):
+        if self.fail:
+            raise StoreError("The PrepPath database could not be reached. Try again in a minute.")
+        return self.admin
+
+    def admin_reports(self, limit=200):
+        handled = self.__dict__.setdefault("handled", {})
+        rows = [{"id": i, "created_at": f"2026-12-03T10:{i:02d}:00+00:00", "course_code": c, "question": q,
+                 "reply": r, "sources": s, "note": n,
+                 "handled_at": handled.get(i, (None, ""))[0], "handled_note": handled.get(i, (None, ""))[1]}
+                for i, (c, q, r, s, n) in enumerate(self.reports, 1)]
+        return list(reversed(rows))[:limit]  # newest first; a non-admin would see only their own
+
+    def handle_report(self, report_id, note):
+        self._admin_only()
+        self.__dict__.setdefault("handled", {})[report_id] = ("2026-12-03T11:00:00+00:00", note.strip())
+
+    def admin_errors(self, limit=200):
+        self._admin_only()
+        return self.error_rows[:limit]
+
+    def admin_usage(self, days=14):
+        self._admin_only()
+        return self.usage_rows
+
+    def admin_students(self):
+        self._admin_only()
+        return self.student_count

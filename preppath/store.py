@@ -2,7 +2,8 @@
 the course data every signed-in student may read (Phases 5 to 7): topics,
 reviewed questions and approved lessons; and each student's own study data
 (Phase 7): settings, mastery, practice attempts and lessons read; mock papers and
-the student's own mock attempts (Phase 8).
+the student's own mock attempts (Phase 8); and, for admins only, every report,
+the error log and daily totals (Phase 9, 0007_phase9_admin.sql).
 
 Every call runs as the signed-in student with the publishable key, so the
 database's row-level security decides what each call may read or write (see
@@ -13,6 +14,7 @@ bypass it.
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Protocol
 
 from postgrest.types import ReturnMethod
@@ -71,6 +73,22 @@ class Store(Protocol):
     def start_mock(self, course_code: str, paper_id: str) -> dict: ...
 
     def save_mock(self, attempt_id: int, **fields) -> None: ...
+
+
+class AdminStore(Protocol):
+    """What the Admin page uses (Phase 9); the database refuses it for non-admins."""
+
+    def is_admin(self) -> bool: ...
+
+    def admin_reports(self, limit: int = config.ADMIN_ROWS) -> list[dict]: ...
+
+    def handle_report(self, report_id: int, note: str) -> None: ...
+
+    def admin_errors(self, limit: int = config.ADMIN_ROWS) -> list[dict]: ...
+
+    def admin_usage(self, days: int = config.ADMIN_DAYS) -> list[dict]: ...
+
+    def admin_students(self) -> int: ...
 
 
 UNAVAILABLE = "The PrepPath database could not be reached. Try again in a minute."
@@ -225,6 +243,40 @@ class SupabaseStore:
         changes = {k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()}
         self._run(lambda: self._client.table("mock_attempts")
                   .update(changes, returning=ReturnMethod.minimal).eq("id", attempt_id).execute())
+
+    # --- Phase 9: admins only (0007_phase9_admin.sql; the database refuses everyone else)
+
+    def is_admin(self) -> bool:
+        response = self._run(lambda: self._client.rpc("is_admin").execute())
+        return response.data is True
+
+    def admin_reports(self, limit: int = config.ADMIN_ROWS) -> list[dict]:
+        """Every student's reports, newest first (an admin sees all; anyone else only their own)."""
+        response = self._run(lambda: self._client.table("reports")
+                             .select("id,created_at,course_code,question,reply,sources,note,handled_at,handled_note")
+                             .order("created_at", desc=True).limit(limit).execute())
+        return response.data or []
+
+    def handle_report(self, report_id: int, note: str) -> None:
+        changes = {"handled_at": datetime.now(timezone.utc).isoformat(),
+                   "handled_note": note.strip()[: config.REPORT_NOTE_MAX_CHARS]}
+        response = self._run(lambda: self._client.table("reports").update(changes)
+                             .eq("id", report_id).execute())
+        if not response.data:  # row-level security: nothing changed for a non-admin
+            raise StoreError("Only admins can handle reports.")
+
+    def admin_errors(self, limit: int = config.ADMIN_ROWS) -> list[dict]:
+        response = self._run(lambda: self._client.table("errors").select("created_at,kind,detail")
+                             .order("created_at", desc=True).limit(limit).execute())
+        return response.data or []
+
+    def admin_usage(self, days: int = config.ADMIN_DAYS) -> list[dict]:
+        response = self._run(lambda: self._client.rpc("admin_usage", {"days": days}).execute())
+        return response.data or []
+
+    def admin_students(self) -> int:
+        response = self._run(lambda: self._client.rpc("admin_students").execute())
+        return int(response.data or 0)
 
     def _run(self, call):
         try:

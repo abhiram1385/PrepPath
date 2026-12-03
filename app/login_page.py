@@ -121,7 +121,7 @@ def start_session(user: User) -> None:
 
 def end_session(accounts, reason: str | None = None) -> None:
     accounts.sign_out()
-    for key in ("user", "clock", "messages", "pending", "new_login", "usage"):
+    for key in ("user", "clock", "messages", "pending", "new_login", "usage", "admin"):
         st.session_state.pop(key, None)
     if reason:
         st.session_state["logged_out_reason"] = reason
@@ -168,8 +168,12 @@ def privacy_notice(llm_on: bool) -> None:
         "mock papers: when you started, the options and numbers you gave, your self-marks and "
         "your marks (not your written answers). The plan, the marking and mastery are worked "
         "out by PrepPath's own code, not by AI.\n"
-        "- Reports you choose to send: the question, the reply, its sources and your note.\n"
-        "- Errors the app met while serving you: the kind of error, never your question.\n\n"
+        "- Reports you choose to send: the question, the reply, its sources and your note. "
+        "PrepPath's admins read them to fix the problem; the Admin page does not show who sent them.\n"
+        "- Errors the app met while serving you: the kind of error, never your question "
+        "(read by the admins).\n"
+        "- The admins also see how many accounts there are and how many questions were asked "
+        "each day, as totals only.\n\n"
         "**Not stored:** your chat. It disappears when you log out or close the tab.\n\n"
         "**Login codes** are emailed to you from a Gmail account run by PrepPath, so "
         "Google handles that email like any other.\n\n"

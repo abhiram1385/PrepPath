@@ -257,6 +257,17 @@ None yet.
 - Added at the owner's request (2026-12-03): "Different hours today?" (today only, 0 for a day off; `0005_hours_today.sql`) and "Want to do more today?" (the next day's tasks with their buttons). Tested in laptop mode and logged in (556 tests pass); on the laptop's real data, 5 hours today gave 300 minutes of tasks today and the other days kept 3 hours. On the deployed app (0005 run, app rebooted, owner's account): with the usual 3 hours today had 180 minutes; saving 5 hours showed "Today: 5 hours, changed for today only (usually 3)" and 297 minutes of tasks (the rest stays free under the 15-minute minimum piece); saving 3.5 hours gave 204 of 210 minutes; "Want to do more today?" listed Fri 04 Dec's tasks. "Back to my usual 3 hours" removed the note and today went back to 180 minutes. The owner asked for short tasks to be moved whole to the next day later; not done.
 - The laptop's secret key cannot read the four study tables ("permission denied for table study_settings"): 0004 grants them only to signed-in students. So student study data can be read only by the student through the app and by the owner in the Supabase dashboard, not by laptop scripts.
 
+## Phase 9: admin page (2026-12-03)
+
+- Plan approved by the owner on 2026-12-03 ("Approve the plan", chat) with the owner's choices: admin page in both places, the owner gives the second course, admin page first.
+- Migration `0007_phase9_admin.sql`: an `admins` table with no grant to anyone (added only in the SQL editor), `is_admin()`, admins read every report and the error log and may change only `handled_at` and `handled_note` on reports, `admin_usage()` and `admin_students()` return totals and refuse non-admins. Tests check the grants and policies in the file (`tests/test_store.py`).
+- Deployed app: the **Admin** page appears only when `is_admin()` is true (asked once per login, forgotten at logout; a failed check means no page). Reported answers (open, handled, all; mark handled with a note), monitoring (accounts, questions per day, errors by kind and the newest errors) and published content per course. Tested with Streamlit's test runner (`tests/test_admin_page.py`).
+- `scripts.check_supabase` also checks that the test accounts are not admins and that a student cannot make themselves an admin, mark a report handled or read the totals (tested against stand-in databases).
+- Laptop: `scripts/admin_app.py` puts the seven review pages under one sidebar; each was opened in the browser with the real CE 361 data, without errors.
+- The privacy notice now says that admins read reports and errors and see totals.
+- The owner ran `0007_phase9_admin.sql` in the Supabase SQL editor and added their own account as the one admin (`select count(*) from public.admins` = 1, owner's screenshot, 2026-12-03).
+- Not yet: the deployed check of the Admin page.
+
 ## Phase 8 approval (2026-12-03)
 
 - The owner approved Phase 8 on 2026-12-03 ("i have rebooted the app, and approve phase 8", chat), after the deployed midsem and endsem checks below and the reboot with the unit-label change (c6960ad). The three understanding questions were left unanswered. Carried forward: the two-account check (now also covering mock attempts) before students are invited; more mock papers when the owner wants them.

@@ -169,6 +169,23 @@ Close the chat app before uploading: only one program can open the local index a
 4. After pushing, reboot the app (section 9, step 5). The mock papers are on **Practice → A mock paper**.
 5. `scripts.check_supabase run` now also checks that student B cannot read or change student A's mock attempt and that a student cannot move their own start time.
 
+## 12. Admin page (Phase 9)
+
+1. **SQL Editor**: paste the whole of `supabase/migrations/0007_phase9_admin.sql` and run it **before** pushing the code. It adds the `admins` table (nobody can add themselves), `is_admin()`, admin-only reading of every report and of the error log, marking a report handled, and daily totals of questions asked (totals only).
+2. Make your own account an admin. In the **SQL Editor**, with your IITK username in place of `YOUR_USERNAME`:
+
+   ```sql
+   insert into public.admins (user_id)
+   select id from auth.users where email = 'YOUR_USERNAME@iitk.ac.in'
+   on conflict do nothing;
+   select count(*) from public.admins;
+   ```
+
+   The count should be 1. Only add accounts you trust; remove one with `delete from public.admins where user_id = (select id from auth.users where email = '...');`.
+3. After pushing, reboot the app (section 9, step 5) and log in again: the sidebar shows **Admin** (Reported answers, Monitoring, Published content). Students never see it, and the database refuses its reads for them.
+4. The test accounts for `scripts.check_supabase` must **not** be admins; the check now also confirms that a student cannot make themselves an admin, mark a report handled or read the totals.
+5. On the laptop, every review page is in one app: `python -m streamlit run scripts/admin_app.py` (files and labels, chunks, topics and PYQ tags, lessons, practice questions and hints, mock papers).
+
 ## How the protection works
 
 - The app only ever holds the **publishable** key and the student's own login token (a test fails if app code mentions the secret key). The secret key stays in the laptop's `.env` for publishing topics. Every database call runs as that student, so row-level security decides what it can read or write.

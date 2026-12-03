@@ -65,9 +65,15 @@ class Strict:
     def handle(self, query):
         me, action = query.me, query.action
         if action == "rpc":
-            if me is None:
-                raise Refused()
+            if me is None or query.table.startswith("admin_"):
+                raise Refused()  # admins only (0007_phase9_admin.sql)
+            if query.table == "is_admin":
+                return False
             return [{"allowed": True, "used": 1, "cap": 30}]
+        if query.table == "admins":
+            if action == "select":
+                return []
+            raise Refused()  # no grant to anyone
         if me is None:
             if action == "select":
                 return []
@@ -109,7 +115,7 @@ def factory(db):
         client.auth = types.SimpleNamespace(sign_in_with_password=sign_in,
                                             sign_in_with_otp=otp, sign_out=lambda: None)
         client.table = lambda name: Chain(db, client.me, name)
-        client.rpc = lambda name: Chain(db, client.me, name, "rpc")
+        client.rpc = lambda name, *params: Chain(db, client.me, name, "rpc")
         return client
     return make
 
@@ -134,7 +140,12 @@ class CheckTest(unittest.TestCase):
                      "student B reads only their own mock_attempts",
                      "student B cannot change student A's mock attempt",
                      "a student cannot move the start time of their own mock attempt",
-                     "students cannot change mock_papers"):
+                     "students cannot change mock_papers",
+                     "test account B is not an admin",
+                     "student B cannot make themselves an admin",
+                     "a student cannot mark reports handled",
+                     "a student cannot read the daily totals",
+                     "a student cannot count the accounts"):
             self.assertIn(name, failed)
 
 

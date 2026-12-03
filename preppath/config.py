@@ -169,6 +169,8 @@ SEARCH_CACHE_SECONDS = 24 * 3600  # identical searches reuse results for a day
 SEARCH_CACHE_ENTRIES = 500
 REPORT_NOTE_MAX_CHARS = 1000
 ERROR_DETAIL_MAX_CHARS = 300  # error log entries never include the question text
+ADMIN_ROWS = 200  # Phase 9: newest reports and errors on the Admin page
+ADMIN_DAYS = 14  # days of daily totals on the Admin page
 
 # Topics and past papers (Phase 5).
 TOPICS_DIR = DATA_DIR / "topics"  # topic graphs, one JSON file per course (course material: not in Git)

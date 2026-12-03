@@ -18,6 +18,7 @@ from preppath.store import StoreError
 
 PLAN, LEARN, PRACTICE, ASK = "Today's plan", "Learn", "Practice", "Ask"
 PAGES = (PLAN, LEARN, PRACTICE, ASK)
+ADMIN = "Admin"  # Phase 9: only for admin accounts
 
 
 def today() -> date:

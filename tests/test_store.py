@@ -125,6 +125,54 @@ class StoreTest(unittest.TestCase):
             SupabaseStore(FakeClient([])).start_mock("XY101", "XY101-endsem-1")
 
 
+    def test_admin_calls(self):
+        self.assertTrue(SupabaseStore(FakeClient(True)).is_admin())
+        self.assertFalse(SupabaseStore(FakeClient(False)).is_admin())
+        self.assertFalse(SupabaseStore(FakeClient(None)).is_admin())
+        client = FakeClient([{"id": 3, "question": "q"}])
+        store = SupabaseStore(client)
+        self.assertEqual(store.admin_reports()[0]["id"], 3)
+        self.assertIn(("order", ("created_at",), {"desc": True}), client.calls)
+        self.assertIn(("limit", (config.ADMIN_ROWS,), {}), client.calls)
+        store.handle_report(3, "  fixed the chunk  " + "x" * 2000)
+        update = next(args[0] for name, args, _ in client.calls if name == "update")
+        self.assertEqual(set(update), {"handled_at", "handled_note"})  # the only columns admins may change
+        self.assertEqual(len(update["handled_note"]), config.REPORT_NOTE_MAX_CHARS)
+        self.assertTrue(update["handled_note"].startswith("fixed the chunk"))
+        self.assertIn(("eq", ("id", 3), {}), client.calls)
+        with self.assertRaises(StoreError):  # row-level security changed nothing: not an admin
+            SupabaseStore(FakeClient([])).handle_report(3, "x")
+        self.assertEqual(SupabaseStore(FakeClient(7)).admin_students(), 7)
+        rows = [{"day": "2026-12-03", "students": 2, "messages": 9}]
+        self.assertEqual(SupabaseStore(FakeClient(rows)).admin_usage(), rows)
+        with self.assertRaises(StoreError):
+            SupabaseStore(FakeClient(fail=True)).admin_errors()
+
+
+class AdminMigrationTest(unittest.TestCase):
+    """0007: only admins read every report and the error log, and nobody can make themselves admin."""
+
+    def setUp(self):
+        self.sql = (config.ROOT / "supabase" / "migrations" / "0007_phase9_admin.sql").read_text(encoding="utf-8")
+
+    def test_access(self):
+        self.assertIn("alter table public.admins enable row level security;", self.sql)
+        self.assertNotRegex(self.sql, r"grant [^;]*public\.admins[^;]* to")  # no one may add themselves
+        self.assertNotRegex(self.sql, r"grant [^;]* to anon")
+        self.assertNotRegex(self.sql, r"policy [^;]* to (public|anon)")
+        self.assertIn("grant update (handled_at, handled_note) on public.reports to authenticated;", self.sql)
+        self.assertEqual(self.sql.count("using ((select public.is_admin()))"), 3)  # reports read, update; errors read
+        for function in ("admin_usage", "admin_students"):
+            body = self.sql.split(f"function public.{function}")[1].split("$$;")[0]
+            self.assertIn("if not public.is_admin() then", body)
+        self.assertEqual(self.sql.count("security definer"), 3)
+        self.assertEqual(self.sql.count("set search_path = ''"), 3)
+
+    def test_limits_match_config(self):
+        self.assertIn(f"char_length(handled_note) <= {config.REPORT_NOTE_MAX_CHARS}", self.sql)
+        self.assertIn(f"at time zone '{config.DAY_TIMEZONE}'", self.sql)
+
+
 class MockMigrationTest(unittest.TestCase):
     """0006: students read the papers; each changes only their own attempt, never its start time."""
 

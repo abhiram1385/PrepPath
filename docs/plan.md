@@ -15,7 +15,24 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 6 | Lessons | Done (approved 2026-12-03) |
 | 7 | Diagnosis, practice and planner | Done, approved on 2026-12-03. Short tasks moved whole to the next day: later |
 | 8 | Mock paper | Done, approved on 2026-12-03. Two-account check (now with mock attempts) still open |
-| 9 | Complete and ship | Not started |
+| 9 | Complete and ship | Plan approved 2026-12-03; building 9a (admin page) |
+
+## Phase 9 plan (approved 2026-12-03)
+
+Owner's choices (2026-12-03): the admin page lives in both places (an admin-only page on the deployed app, and one combined admin app on the laptop); the owner gives the second course (code, name, Drive link); the admin page is built first. Open items that can wait stay for later; the ones Phase 9 needs are in its steps.
+
+Goal (from the spec): a new user can complete the whole flow on the live app, and the owner can add a course by following the README.
+
+1. **9a. Admin page.** Migration 0007: an `admins` table (user ids, written only from the Supabase dashboard or the laptop's secret key) and an `is_admin()` check used by row-level security, so only admins can read all reports and errors; checked on the server, not just hidden in the page. Deployed app: an **Admin** page shown only to admins: reported answers (mark handled, with a note), the review status of topics, lessons, questions and mock papers, and the monitoring view (9d). Laptop: one admin app that brings the existing review pages together (documents and labels, topics and PYQ tags, lessons, practice questions and hints, mock papers, chunks).
+2. **9b. One ingestion command.** `scripts.pipeline run --course X`: crawl → classify → stop until the owner has reviewed and approved the files → parse → chunk → index → upload approved files to Qdrant Cloud. Each step records what it finished, so a rerun resumes after a failure; a closing report lists the errors by file and step.
+3. **9c. End-to-end test and CI.** An automated test of the whole student flow in laptop mode with fakes (sign-up, diagnostic, plan, lesson, Ask, practice, mastery update, revised plan, mock paper, results), and a GitHub Actions workflow running all tests with no real secrets (free tier; the owner pushes it).
+4. **9d. Monitoring and backup.** Response time and model calls per day recorded with the existing usage and error rows, shown on the admin page. A backup script that saves the database to a local file and a restore script, tested on a copy, never on the live project without the owner's yes. Kept out of Git (student data).
+5. **9e. Second course.** The owner gives the course; its link goes only in `data/courses.local.json`. The one command runs it, the owner reviews its files on the laptop admin app, and its topics, lessons and questions follow the same commands as CE 361, with no code changes. Any change found needed is a bug to fix and is reported.
+6. **9f. Evaluation.** The owner checks the draft question files; the chat evaluation runs again; the same questions go to plain Gemini (no course passages) for comparison of correctness, citations and refusals; results go in an evaluation report with real numbers.
+7. **9g. Students.** Key rotation and the two-account check first. Then 5–10 students use the live app with a short quiz before and after; the owner records where they struggle; the main problems are fixed; the quiz comparison is reported as early evidence only.
+8. **9h. Delivery.** A setup guide (adding a course by following the README), an architecture diagram, the evaluation report, known limitations, a demo script, and the owner's updated demo video.
+
+Done when: a new user completes the whole flow on the live app, a second course was added by following the README with no code changes, CI passes on GitHub, and the documents above are delivered.
 
 ## Phase 8 plan (approved 2026-12-03)
 

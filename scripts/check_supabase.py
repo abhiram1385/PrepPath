@@ -22,7 +22,8 @@ from preppath import config
 
 TABLES = ("students", "usage", "reports", "errors", "topics", "questions", "lessons",
           "study_settings", "mastery", "attempts", "lesson_reads",  # Phase 7, own rows only
-          "mock_papers", "mock_attempts")  # Phase 8
+          "mock_papers", "mock_attempts",  # Phase 8
+          "admins")  # Phase 9
 COURSE_TABLES = ("topics", "questions", "lessons", "mock_papers")  # read-only for students
 HOOK_PROBE = "preppath-hook-check-{}@example.com"
 
@@ -144,6 +145,22 @@ def run_checks(make_client, users) -> list[Check]:
     checks.append(_fails("a student cannot move the start time of their own mock attempt",
                          lambda: a.table("mock_attempts").update({"started_at": "2000-01-01T00:00:00+00:00"})
                          .eq("id", attempt["id"]).execute()))
+
+    # Phase 9: admin rights come only from the admins table, which no student can write
+    for name, session in (("A", a), ("B", b)):
+        admin = session.rpc("is_admin").execute().data
+        checks.append(Check(f"test account {name} is not an admin", admin is False,
+                            "" if admin is False else "use test accounts that are not in public.admins"))
+    checks.append(_fails("student B cannot make themselves an admin",
+                         lambda: b.table("admins").insert({"user_id": user_b.id}).execute()))
+    changed = (b.table("reports").update({"handled_note": "check"})
+               .eq("course_code", "CHECK").execute().data)
+    checks.append(Check("a student cannot mark reports handled", not changed,
+                        f"{len(changed or [])} rows changed"))
+    checks.append(_fails("a student cannot read the daily totals",
+                         lambda: b.rpc("admin_usage", {"days": 14}).execute()))
+    checks.append(_fails("a student cannot count the accounts",
+                         lambda: b.rpc("admin_students").execute()))
     for session in (a, b):
         session.auth.sign_out()
     return checks

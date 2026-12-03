@@ -5,15 +5,16 @@ settings it shows a setup message instead of opening without login. On the
 laptop only, PREPPATH_NO_LOGIN=1 in .env opens the app without login, with the
 data last published from the laptop and one local student's study data.
 
-Four pages (Phase 7): Today's plan, Learn, Practice and Ask (the doubt chat).
+Four pages (Phase 7): Today's plan, Learn, Practice and Ask (the doubt chat), and
+for admin accounts an Admin page (Phase 9; the database checks who is an admin).
 """
 
 import os
 
 import streamlit as st
 
-from app import chat_page, login_page, plan_page, practice_page, topics_page
-from app.study import LEARN, PAGES, PLAN, PRACTICE
+from app import admin_page, chat_page, login_page, plan_page, practice_page, topics_page
+from app.study import ADMIN, LEARN, PAGES, PLAN, PRACTICE
 from preppath import config
 
 NO_LOGIN = "PREPPATH_NO_LOGIN"
@@ -52,7 +53,7 @@ def main() -> None:
             store.save_student(user.username)
         except Exception:  # the chat still works; the error is logged
             store.log_error("save_student", "could not save the student row")
-    page = choose_page()
+    page = choose_page(PAGES + ((ADMIN,) if is_admin(store) else ()))
     with st.sidebar:
         st.write(f"Logged in as **{user.username}**")
         if st.button("Log out"):
@@ -64,7 +65,9 @@ def main() -> None:
 
 
 def show(page: str, store, chat_store) -> None:
-    if page == PLAN:
+    if page == ADMIN:
+        admin_page.main(store)
+    elif page == PLAN:
         plan_page.main(store)
     elif page == LEARN:
         topics_page.main(store, store, study=store)
@@ -76,10 +79,20 @@ def show(page: str, store, chat_store) -> None:
         chat_page.main(chat_store)
 
 
-def choose_page() -> str:
-    if st.session_state.get("page") not in PAGES:
+def choose_page(pages: tuple[str, ...] = PAGES) -> str:
+    if st.session_state.get("page") not in pages:
         st.session_state["page"] = PLAN
-    return st.sidebar.radio("Page", PAGES, key="page")
+    return st.sidebar.radio("Page", pages, key="page")
+
+
+def is_admin(store) -> bool:
+    """Asked once per login; a failure counts as not an admin (students lose nothing)."""
+    if "admin" not in st.session_state:
+        try:
+            st.session_state["admin"] = store.is_admin()
+        except Exception:
+            st.session_state["admin"] = False
+    return st.session_state["admin"]
 
 
 def load_settings() -> None:
