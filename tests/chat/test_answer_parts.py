@@ -111,6 +111,24 @@ class GeminiTest(unittest.TestCase):
         with self.assertRaisesRegex(llm.LLMError, "connection"):
             self.make(error=ConnectionError("down")).complete("s", "p")
 
+    def test_complete_json_asks_for_json_and_parses_it(self):
+        gemini = self.make()
+
+        def generate(**kwargs):
+            gemini.call = kwargs
+            return types.SimpleNamespace(text=gemini.reply)
+
+        gemini._client.models.generate_content = generate
+        gemini.reply = '{"topics": []}'
+        self.assertEqual(gemini.complete_json("S", "P", {"type": "object"}, 99), {"topics": []})
+        settings = gemini.call["config"]
+        self.assertEqual(settings.response_mime_type, "application/json")
+        self.assertEqual(settings.response_json_schema, {"type": "object"})
+        self.assertEqual(settings.max_output_tokens, 99)
+        gemini.reply = '{"topics": [{"id": '  # cut off by the output limit
+        with self.assertRaisesRegex(llm.LLMError, "not complete JSON"):
+            gemini.complete_json("S", "P", {}, 99)
+
     def test_llm_is_off_until_allowed_and_needs_a_key(self):
         self.assertTrue(config.LLM_ALLOWED)  # the owner allowed Gemini on 2026-12-02
         with mock.patch.object(config, "LLM_ALLOWED", False):

@@ -12,7 +12,7 @@ Until step 2 is done, the chat on the laptop opens only in laptop mode: add `PRE
    SUPABASE_URL=https://<your-project>.supabase.co
    SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
    ```
-   Never use the secret key (`sb_secret_...`) or `service_role` key in PrepPath: they bypass the data protection.
+   Never put the secret key (`sb_secret_...`) or `service_role` key in the app or its Streamlit secrets: they bypass the data protection. The one exception is the laptop's `.env` for `scripts.topics publish` (section 8).
 
 ## 2. Tables, data protection and the IITK-only rule
 
@@ -109,9 +109,23 @@ Close the chat app before uploading: only one program can open the local index a
 - Use **Report a problem** once and look for the row in Supabase (**Table Editor > reports**).
 - Then the 5-student test: note where they get stuck, and record a short backup demo video.
 
+## 8. Topics and past-paper questions (Phase 5)
+
+1. **SQL Editor**: paste the whole of `supabase/migrations/0002_phase5.sql` and run it. It creates `topics` and `questions`, which signed-in students can read but not change.
+2. **Project Settings > API Keys**, the secret keys section: create a new secret key named `preppath-laptop` (a key of its own, so it can be deleted without touching anything else). Copy it into the laptop's `.env` as `SUPABASE_SECRET_KEY=` and nowhere else: not in chat, not in the Streamlit secrets, not in Git.
+3. Show what would be written, then write it:
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.topics publish --course CE361
+   .\.venv\Scripts\python.exe -m scripts.topics publish --course CE361 --write
+   ```
+
+   Only reviewed topics and questions marked reviewed are written, and the PYQ weights are counted from the reviewed questions only. Rows no longer on the laptop are removed. Run it again after each correction.
+4. If the secret key ever leaks: create a new one, put it in `.env`, then delete the old one in the same page.
+
 ## How the protection works
 
-- The app only ever holds the **publishable** key and the student's own login token. Every database call runs as that student, so row-level security decides what it can read or write.
+- The app only ever holds the **publishable** key and the student's own login token (a test fails if app code mentions the secret key). The secret key stays in the laptop's `.env` for publishing topics. Every database call runs as that student, so row-level security decides what it can read or write.
 - The daily cap (`DAILY_MESSAGE_CAP`, 30 questions a day, India time) is counted by a database function; students cannot change their count.
 - Supabase's per-IP limits are shared by every student, because all requests come from the app's host. The app adds its own per-username limits: 5 wrong passwords or codes in 15 minutes, 3 code emails an hour. These live in the app's memory and reset when it restarts.
 - Supabase's own session time limits are paid features, so the app logs a student out after an hour without activity or 12 hours in all.

@@ -1,0 +1,100 @@
+"""Write a course's reviewed topics and questions to Supabase (laptop only).
+
+The rows go to the tables in supabase/migrations/0002_phase5.sql, which signed-in
+students can read but not change. Writing needs the Supabase secret key, which
+bypasses row-level security: it lives in the laptop's .env only, is read by
+scripts/topics.py, and is never used by the app (a test checks this).
+
+Only reviewed data is written: topics the owner reviewed, questions marked
+reviewed, and PYQ weights counted from those questions alone. Rows of the course
+that are no longer in the files are removed, so Supabase mirrors the laptop.
+"""
+
+from dataclasses import dataclass
+
+from postgrest.types import ReturnMethod
+
+from preppath.topics import graph as graph_module
+from preppath.topics.coverage import TopicCoverage
+from preppath.topics.graph import TopicGraph
+from preppath.topics.papers import Question
+from preppath.topics.weights import WeightReport
+
+BATCH = 200  # rows per request
+
+
+@dataclass
+class PublishResult:
+    topics_written: int
+    topics_removed: int
+    questions_written: int
+    questions_removed: int
+
+
+def topic_rows(topic_graph: TopicGraph, report: WeightReport,
+               coverage: list[TopicCoverage]) -> list[dict]:
+    order = {tid: n for n, tid in enumerate(graph_module.study_order(topic_graph), start=1)}
+    weight = {w.topic_id: w for w in report.weights}
+    covered = {c.topic_id: c for c in coverage}
+    rows = []
+    for topic in topic_graph.topics:
+        w, c = weight[topic.topic_id], covered[topic.topic_id]
+        rows.append({
+            "course_code": topic_graph.course_code,
+            "topic_id": topic.topic_id,
+            "name": topic.name,
+            "unit": topic.unit,
+            "description": topic.description,
+            "prerequisite_ids": list(topic.prerequisites),
+            "study_order": order[topic.topic_id],
+            "pyq_weight": round(w.weight, 4),
+            "pyq_raw_share": round(w.raw_share, 4),
+            "pyq_marks": w.marks,
+            "pyq_questions": w.questions,
+            "pyq_papers": w.papers,
+            "pyq_papers_total": report.papers,
+            "coverage": c.status,
+            "coverage_detail": c.reason(),
+        })
+    return rows
+
+
+def question_rows(course_code: str, questions: list[Question]) -> list[dict]:
+    """Rows for the reviewed questions only."""
+    return [{
+        "course_code": course_code,
+        "question_id": q.question_id,
+        "source": "pyq",
+        "exam_type": q.exam_type,
+        "year": q.year,
+        "number": q.number,
+        "marks": q.marks,
+        "type": q.type,
+        "topic_ids": list(q.topic_ids),
+        "text": q.text,
+        "solution": q.solution,
+        "file_name": q.file_name,
+        "page": q.page,
+        "drive_id": q.drive_id,
+        "reviewed": True,
+    } for q in questions if q.reviewed]
+
+
+def publish(client, course_code: str, topics: list[dict], questions: list[dict]) -> PublishResult:
+    """Make Supabase hold exactly these rows for the course. client: a secret-key client."""
+    topics_removed = _mirror(client, "topics", "topic_id", course_code, topics)
+    questions_removed = _mirror(client, "questions", "question_id", course_code, questions)
+    return PublishResult(len(topics), topics_removed, len(questions), questions_removed)
+
+
+def _mirror(client, table: str, key: str, course_code: str, rows: list[dict]) -> int:
+    for start in range(0, len(rows), BATCH):
+        client.table(table).upsert(rows[start : start + BATCH], on_conflict=f"course_code,{key}",
+                                   returning=ReturnMethod.minimal).execute()
+    present = client.table(table).select(key).eq("course_code", course_code).execute().data or []
+    keep = {row[key] for row in rows}
+    stale = [row[key] for row in present if row[key] not in keep]
+    for start in range(0, len(stale), BATCH):
+        client.table(table).delete(returning=ReturnMethod.minimal) \
+            .eq("course_code", course_code).in_(key, stale[start : start + BATCH]).execute()
+    return len(stale)

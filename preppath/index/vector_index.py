@@ -101,6 +101,22 @@ def sync_course(
     return SyncResult(added=len(new), removed=len(stale), kept=len(wanted) - len(new))
 
 
+def set_topic_ids(client: QdrantClient, name: str, course_code: str,
+                  topic_ids: dict[str, list[str]]) -> int:
+    """Write each chunk's topic IDs into its payload. Chunks not in this index
+    (the cloud copy leaves some files out) are skipped. Returns points updated."""
+    present = set(point_ids(client, name, course_code))
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for chunk_id, topics in topic_ids.items():
+        if chunk_id in present:
+            groups.setdefault(tuple(topics), []).append(chunk_id)
+    for topics, ids in groups.items():
+        for start in range(0, len(ids), 500):
+            client.set_payload(name, payload={"topic_ids": list(topics)},
+                               points=ids[start : start + 500])
+    return sum(len(ids) for ids in groups.values())
+
+
 def course_codes(client: QdrantClient, name: str) -> set[str]:
     """Courses that have chunks in the index. The deployed app has no courses
     file (it holds Drive links and stays on the laptop), so the index says."""

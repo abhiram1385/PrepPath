@@ -170,12 +170,47 @@ SEARCH_CACHE_ENTRIES = 500
 REPORT_NOTE_MAX_CHARS = 1000
 ERROR_DETAIL_MAX_CHARS = 300  # error log entries never include the question text
 
+# Topics and past papers (Phase 5).
+TOPICS_DIR = DATA_DIR / "topics"  # topic graphs, one JSON file per course (course material: not in Git)
+TOPIC_SOURCE_TYPES = ("slides", "lecture_notes")  # files whose headings outline the course
+TOPIC_SYLLABUS_TYPES = ("handout",)  # files that hold the syllabus
+TOPIC_SYLLABUS_MAX_CHARS = 6000  # of the newest handout's text, sent to the LLM
+TOPIC_HEADINGS_PER_FILE = 30
+TOPIC_COMMON_HEADING_SHARE = 0.3  # a heading in more files than this (e.g. the course title) is dropped
+TOPIC_COUNT = (15, 40)  # how many topics the draft should have
+TOPIC_DRAFT_MAX_OUTPUT_TOKENS = 16384  # a whole graph as JSON; the model's thinking may count too
+# Chunk tagging: the cross-encoder scores each chunk against "topic name: description".
+# Its scores are unbounded (not probabilities); topic descriptions score lower
+# against slide text than questions do. Set on CE 361 (2026-12-03): with 0, 474 of
+# 795 chunks had no topic although the best topic was mostly right; with -5, 204
+# (mostly bare tables and title slides). To be checked on the owner's spot-check.
+TOPIC_LECTURE_BONUS = 2.0  # added when the chunk's file is one of the topic's lecture files
+TOPIC_TAG_MIN_SCORE = -5.0  # below this (after the bonus) a topic is not tagged
+TOPIC_TAG_MARGIN = 1.5  # a second topic is tagged only if this close to the best one
+TOPIC_TAG_MAX = 2  # topics per chunk at most
+TOPIC_SPOT_CHECK_SIZE = 40  # chunks in the owner's spot-check sheet
+# Past papers: the LLM splits each typed paper; our checks flag a question whose
+# text is not in the paper (fewer than this share of its words found).
+PAPER_TEXT_FOUND_SHARE = 0.9
+PAPER_SPLIT_MAX_OUTPUT_TOKENS = 32768  # one paper with its worked solutions, as JSON
+PAPER_SPLIT_WAITS = (20, 60)  # seconds before trying a paper again after a busy (503) reply
+# PYQ weight: a topic's share of past-exam marks, blended toward an equal share
+# as if this many more papers had spread their marks evenly. With 4 papers, K = 4
+# gives the marks and the equal share half each; with 12 papers the marks get 3/4.
+PYQ_BLEND_PAPERS = 4
+# Coverage: a topic is "covered" with at least this many slide or lecture-note
+# chunks the chat can cite; fewer (or only tutorials and papers) is "partial".
+COVERAGE_COVERED_CHUNKS = 3
+
 # Environment variables that each feature needs.
 REQUIRED_SETTINGS = {
     "drive": ("GOOGLE_OAUTH_CLIENT_FILE",),
     "search": ("QDRANT_URL", "QDRANT_API_KEY"),
     "llm": ("GEMINI_API_KEY",),
     "database": ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"),
+    # Laptop only (scripts.topics publish): the secret key bypasses row-level
+    # security. Never in the Streamlit secrets; the app never asks for it.
+    "publish": ("SUPABASE_URL", "SUPABASE_SECRET_KEY"),
 }
 
 

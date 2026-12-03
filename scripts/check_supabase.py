@@ -20,7 +20,8 @@ from dataclasses import dataclass
 
 from preppath import config
 
-TABLES = ("students", "usage", "reports", "errors")
+TABLES = ("students", "usage", "reports", "errors", "topics", "questions")
+COURSE_TABLES = ("topics", "questions")  # Phase 5: read-only for students
 HOOK_PROBE = "preppath-hook-check-{}@example.com"
 
 
@@ -111,6 +112,23 @@ def run_checks(make_client, users) -> list[Check]:
     checks.append(_fails("students cannot change their question count directly",
                          lambda: b.table("usage").update({"messages": 0})
                          .eq("user_id", user_b.id).execute()))
+    for table in COURSE_TABLES:
+        rows, error = _select(b, table)
+        checks.append(Check(f"a student can read {table}", not error,
+                            error or f"{len(rows)} rows (0 until scripts.topics publish --write)"))
+    checks.append(_fails("students cannot add a topic",
+                         lambda: b.table("topics").insert({
+                             "course_code": "CHECK", "topic_id": "check", "name": "x", "unit": "x",
+                             "study_order": 1, "pyq_weight": 0, "pyq_raw_share": 0, "pyq_marks": 0,
+                             "pyq_questions": 0, "pyq_papers": 0, "pyq_papers_total": 0,
+                             "coverage": "missing"}).execute()))
+    for table in COURSE_TABLES:
+        checks.append(_fails(f"students cannot change {table}",
+                             lambda table=table: b.table(table).update({"course_code": "CHECK"})
+                             .neq("course_code", "").execute()))
+        checks.append(_fails(f"students cannot delete {table}",
+                             lambda table=table: b.table(table).delete()
+                             .neq("course_code", "").execute()))
     for session in (a, b):
         session.auth.sign_out()
     return checks

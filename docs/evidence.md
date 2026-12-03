@@ -160,3 +160,48 @@ Still to run: `scripts.check_supabase` with two real test accounts (one outside 
 ## Student feedback
 
 None yet.
+
+## Phase 5: topic graph draft (2026-12-03)
+
+- Input: the 2025 handout's text (email addresses removed) and the headings of 37 approved slide and lecture files (about 7,000 characters). Model `gemini-3.5-flash-lite`, JSON output with a schema.
+- Result: 21 topics in the handout's 5 units, prerequisites with no loop, a study order that follows the syllabus. Notes: the two scanned note files have no headings, so no topic lists them. "Transpiration" has no lecture file (a likely coverage gap).
+- Owner's review (2026-12-03): all 21 topics accepted as drafted, with no edits. Points raised before the review and left as drafted: "Rational method" is grouped with risk and reliability; "Flood frequency analysis" needs "Flow duration curve and mass curve"; L7 (Darcy's law for infiltration) is not listed under "Darcy's law". They can be revisited on the review page.
+- Found while drafting: Darcy's law has its own slides (L7 and the 2025 groundwater lecture), yet the chat refused "What is Darcy's law?" on 2026-12-03. To be looked into: search or refusal, not missing material.
+
+## Phase 5: chunk topic tags (2026-12-03)
+
+- Method: the cross-encoder (`Xenova/ms-marco-MiniLM-L-6-v2`) scored all 795 chunks against the 21 reviewed topics (16,695 pairs, about 12 minutes on the laptop CPU), plus 2.0 when the chunk's file is one of the topic's lecture files. Best topic, a second within 1.5, at most 2.
+- Mistake found and fixed: the first cutoff (score 0) left 474 of 795 chunks untagged, including 201 slide chunks whose best topic was mostly right (for example the L11 mass-curve slide and the L20 sandstone-aquifer slide). Topic descriptions score lower against slide text than questions do. With a cutoff of -5 (chosen by looking at samples between -6 and -3), 204 are untagged: 88 slides, 55 lecture notes, 36 solutions, 15 PYQ, 6 handout and 4 tutorial chunks, mostly bare tables and title slides. Wrong picks seen in that band: the L7 "example from daily life" (infiltration) went to rainfall-runoff, and an L3 & L4 curve-fitting slide went to flow duration.
+- Result: every topic has chunks; "Transpiration" has 1 (likely a coverage gap). topic_ids written to 795 local and 690 cloud chunks.
+- Spot-check (2026-12-03): the owner looked at the 40 sampled chunks in `data/eval/CE361_topic_tags.csv` and accepted the tags overall, without marking rows, so this is not a measured accuracy. The assistant's own reading of the same 40: about 31 right. Misses: 5 chunks of OCR'd handwritten notes tagged none (the text is too garbled to match); a Muskingum solution page, the L9 curve-number table and a Log-Pearson table tagged none; two partly right (the L1 "hydrograph analysis" intro slide tagged S-curve, transmissibility tagged Darcy's law). Untagged handwritten notes are already out of the cloud index; past-paper questions are tagged separately in step 4.
+
+## Phase 5: past-paper questions (2026-12-03)
+
+- Input: the 8 approved exam files. The 4 typed ones were sent to `gemini-3.5-flash-lite` with the 21 reviewed topics, one call per paper (JSON output with a schema). The 4 scanned or handwritten ones (2024 midsem, endsem and quiz; 2025 quiz 1) were listed, not split.
+- Result: 39 questions. Endsem 2023 part II: 3 (1, 8(a), 8(b)). Endsem 2025 part I: 15 (ten true/false parts of half a mark, then 2 to 6). Midsem 2025: 17. Quiz II 2025: 4. Types: 19 numerical, 19 objective, 1 theory. 17 of the 21 topics have questions. Topics with none: Transpiration, Infiltration indices, Synthetic hydrograph, Steady flow to a well.
+- Our checks: every question's words were found in its paper, every topic was a reviewed one and every page existed. The marks check caught two problems:
+  - Endsem 2023 part II: the questions add up to 20 of the stated 70 marks. The file holds only questions 1 and 8 with their solutions, so this is a partial paper, not a splitting error. The note is on each of its questions.
+  - Midsem 2025: in the parsed text, the only mark left was "[8]". The printed paper shows bold mark lists "[8]", "[2+2+3+2+3]", "[4+(3+4)]" and "[10+4]", which the parser dropped. Gemini put the "[8]" on question 1 in one run and on question 2 in the next (as 1.6 marks each). The marks were then read from the printed pages (8 + 12 + 11 + 14 = 45, matching "Full Marks: 45") and written into the questions file with a note asking the owner to confirm them.
+- Mistakes found and fixed: Gemini's busy reply (error 503) stopped the first run on the third paper and lost the two finished papers. Each paper is now tried again after 20 and 60 seconds. The prompt now says how to share marks printed once for a group of parts.
+- Seen but not changed: the parsed text has "Runo!" for "Runoff" (a lost "ff" ligature), and it is copied into the question text as printed. Quiz II 2(a) and 2(b) both repeat their shared stem.
+- Owner's corrections: not yet done (0 of 39 reviewed, 20 with notes).
+
+## Phase 5: PYQ weights (2026-12-03, draft)
+
+- From the 39 unreviewed questions: 4 papers, 95 marks, none left out. Blend K = 4, so marks and the equal share count half each.
+- Highest: Hydrologic storage routing 9.5% (raw 14.2%, 13.5 marks, 4 questions, 3 papers), Precipitation data analysis 8.7% (raw 12.6%, 1 paper), Unit Hydrograph 7.6% (raw 10.5%, 1 paper). Lowest: the 4 topics with no questions, 2.4% each (the equal-share floor).
+- Limits: only typed papers count (the 2024 papers are handwritten); the 2023 endsem file is a partial paper (20 of 70 marks); several high raw shares rest on a single paper. To be run again after the owner's corrections.
+
+## Phase 5: topics in Supabase (2026-12-03)
+
+- The owner ran `supabase/migrations/0002_phase5.sql` and made a secret key of its own (`preppathlaptop`) for the laptop's `.env`. The first attempt did not create the tables: the paste had not reached the editor, and the editor still said "Success. No rows returned", which it also says for an empty query. The check below caught it.
+- Checked with the publishable key and no login: before the run, `topics` gave "table not found" while the Phase 4 tables gave "permission denied"; after it, `topics` and `questions` give "permission denied" for reading and for writing.
+- `scripts.topics publish --course CE361 --write`: 21 topics written, 0 questions (none reviewed yet), so every PYQ weight is the equal share 4.76% from 0 papers. Read back with the secret key: 21 rows in study order with prerequisites and coverage; the weights add up to 1 (0.9996 after rounding). A second run wrote the same rows and removed none.
+- Not yet checked on the real project: that a signed-in student can read the tables and cannot change them. `scripts.check_supabase run` now covers this and runs with the two test accounts (still open from Phase 4).
+
+## Phase 5: coverage (2026-12-03)
+
+- Counted over the 690 chunks in Qdrant Cloud (what the deployed chat can cite), from the chunk tags; covered = at least 3 slide or lecture-note chunks.
+- Result: 20 covered, 1 partial, 0 missing. Partial: Transpiration (1 slide chunk, PYQ weight 2.4%: no past-paper questions either). The thinnest covered topics: Rational method, risk, reliability and safety factor (6 chunks in 4 files) and Infiltration indices (7 chunks in 2 files).
+- Mistake found and fixed: the first version guessed the cloud's files from the review sheet with the upload's default settings (45 files). The real upload included the privacy-flagged instructor files (47 files), so coverage now reads the chunk IDs from Qdrant Cloud itself.
+- Limits: coverage is per topic, so a subtopic only named in the syllabus (such as the W index inside Infiltration indices) is not caught. The threshold of 3 chunks is a judgement, not measured. Darcy's law counts as covered (14 chunks), yet the chat refused "What is Darcy's law?" (still to be looked into).

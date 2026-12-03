@@ -4,6 +4,7 @@ Anything with stream(system, prompt) -> iterator of text pieces and
 complete(system, prompt) -> text works. Tests use a fake one.
 """
 
+import json
 import os
 from collections.abc import Iterator
 from typing import Protocol
@@ -46,6 +47,35 @@ class GeminiLLM:
 
     def complete(self, system: str, prompt: str) -> str:
         return "".join(self.stream(system, prompt))
+
+    def complete_json(self, system: str, prompt: str, schema: dict,
+                      max_output_tokens: int = config.LLM_MAX_OUTPUT_TOKENS):
+        """The model's reply as parsed JSON that follows `schema` (a JSON Schema).
+
+        Used for laptop jobs such as drafting topics, never for chat answers.
+        """
+        from google.genai import errors, types
+
+        settings = types.GenerateContentConfig(
+            system_instruction=system,
+            temperature=config.LLM_TEMPERATURE,
+            max_output_tokens=max_output_tokens,
+            response_mime_type="application/json",
+            response_json_schema=schema,
+        )
+        try:
+            response = self._client.models.generate_content(
+                model=self.model, contents=prompt, config=settings)
+        except errors.APIError as error:
+            raise LLMError(_explain(error.code)) from error
+        except OSError as error:
+            raise LLMError("Could not reach the AI service. Check the connection.") from error
+        text = response.text or ""
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as error:
+            raise LLMError("The AI service's reply was not complete JSON (it may have been cut "
+                           "off by the output limit).") from error
 
     def _config(self, system: str):
         from google.genai import types

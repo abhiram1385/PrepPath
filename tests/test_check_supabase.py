@@ -33,8 +33,15 @@ class Chain:
         self.action, self.row = "update", row
         return self
 
+    def delete(self):
+        self.action = "delete"
+        return self
+
     def eq(self, column, value):
         self.filters[column] = value
+        return self
+
+    def neq(self, column, value):
         return self
 
     def execute(self):
@@ -67,6 +74,10 @@ class Strict:
             raise Refused()
         if query.table == "errors" and action == "select":
             raise Refused()
+        if query.table in check_supabase.COURSE_TABLES:  # read-only for students
+            if action != "select":
+                raise Refused()
+            return [{"topic_id": "rain"}]
         if query.table == "usage" and action != "select":
             raise Refused()
         if action == "select":
@@ -115,7 +126,9 @@ class CheckTest(unittest.TestCase):
                      "sign-up with a non-IITK address is refused by the hook",
                      "student B reads only their own reports",
                      "student B cannot add a report as student A",
-                     "students cannot change their question count directly"):
+                     "students cannot change their question count directly",
+                     "students cannot add a topic", "students cannot change topics",
+                     "students cannot delete questions"):
             self.assertIn(name, failed)
 
 

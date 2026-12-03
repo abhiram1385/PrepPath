@@ -9,13 +9,35 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 0 | Setup | Done, approved on 2026-12-01 |
 | 1 | Drive ingestion for CE 361 | Done, approved on 2026-12-02. Permission request not yet sent |
 | 2 | Parsing and indexing | Done, approved on 2026-12-02. Model comparison on real questions pending |
-| 3 | Cited doubt chat and evaluation | Done, approved on 2026-12-02. LLM answers off until the owner's Gemini decision |
-| 4 | Login and first deployment | In progress (plan approved 2026-12-02) |
-| 5 | Topics and PYQs | Not started |
+| 3 | Cited doubt chat and evaluation | Done, approved on 2026-12-02. Gemini answers on since 2026-12-02; faithfulness 12 of 12 |
+| 4 | Login and first deployment | Done, approved on 2026-12-03. Two-account check, 5-student test and demo video still open |
+| 5 | Topics and PYQs | In progress (plan approved 2026-12-03) |
 | 6 | Lessons | Not started |
 | 7 | Diagnosis, practice and planner | Not started |
 | 8 | Mock paper | Not started |
 | 9 | Complete and ship | Not started |
+
+## Phase 5 plan (approved 2026-12-03)
+
+Goal: every CE 361 topic has a reviewed place in a prerequisite graph, every typed past-paper question is split out and tagged, and each topic shows its share of exam marks and how well the material covers it. This feeds lessons (Phase 6) and the planner (Phase 7).
+
+What the data allows: the 2025 course handout lists 5 units with about 25 subtopics and lecture counts. There are 9 exam files from 2023 to 2025; about 5 are typed with marks written in (endsem 2023 part II, endsem 2025 part I, midsem 2025, both 2025 quizzes). The 2024 midsem, endsem and quizzes are handwritten scans with too little readable text, so they are listed but not split.
+
+1. Topic draft (laptop): Gemini drafts topics from the handout syllabus and the lecture headings, each with a one-line description, its prerequisites and the lectures that teach it. Our own code checks it: known IDs only, no self-links, and a cycle check that names the loop and rejects it.
+2. Owner review page (laptop, `scripts/topics_app.py`): rename, merge or split topics, edit prerequisites, mark reviewed. Saving refuses a cycle. Nothing reaches the app until reviewed.
+3. Chunk tagging: each chunk gets topic IDs from our own scoring (the reranker's score of the chunk against each topic, plus the lecture-to-topic map), written to the chunk payloads in the local and cloud index. The owner spot-checks a sample; accuracy is reported.
+4. Past-paper splitting: our own rules split the typed papers at question numbers and read marks; Gemini only where the rules are unsure. Each question is tagged with topics, marks, type (numerical, derivation, theory, short), exam and year, with its file and page. The owner corrects tags on the review page.
+   Changed while building (2026-12-03): the four typed papers have very different layouts (a true/false table, multiple-choice parts with options on separate lines, numericals with worked solutions mixed in), so rules would need a case per paper. Gemini splits each paper instead (4 calls) and our own code checks every question: its words must be in the paper, its topics reviewed, its page real, and the marks must add up to the paper's total. Failed checks become notes. The owner corrects the questions file in Excel, not on a page; the type "short" became "objective".
+5. PYQ weight: a topic's share of marks across papers, shown with the number of papers and marks behind it. With few papers (about 5 here) the weight is blended toward equal weights, with the blend strength in `config.py`, and the raw counts are shown.
+6. Coverage: each topic is marked covered, partial or missing from its tagged chunks and their support scores (for example, the W index is only named in the syllabus).
+7. Storage: Supabase tables for topics, prerequisites and questions (the data model in PROJECT.md), readable by logged-in students and written only from the laptop with the Supabase secret key (in `.env` only, never in the Streamlit secrets). Topic IDs also go into the chunk payloads.
+   Changed while building (2026-12-03): prerequisites are a list column on `topics` (as in PROJECT.md's data model), not a table of their own; the laptop checks them before writing.
+8. App: a read-only topic view for students (topics by unit, coverage, PYQ weight with paper counts), so the deployed app shows the new data. No planner yet.
+9. Tests for every module, evaluation figures in `evidence.md`, and the docs updated.
+
+Status (2026-12-03): step 1 done and step 2 built (447 tests pass): Gemini drafted 21 topics in 5 units with no loops ([topics.md](topics.md)); the owner accepted all 21 as drafted on 2026-12-03. Step 3 built: 591 of 795 chunks tagged (both indexes); the owner accepted the tags on a 40-chunk spot-check (about 31 of 40 right on the assistant's reading). Step 4 built: 39 questions from the 4 typed papers in `data/topics/CE361_questions.csv`, waiting for the owner's corrections (figures in [evidence.md](evidence.md)). Step 5 built: `scripts.topics weights` (draft until the questions are reviewed). Step 6 built: `scripts.topics coverage` (20 covered, 1 partial, 0 missing). Step 7 done: `supabase/migrations/0002_phase5.sql` run by the owner; `scripts.topics publish --write` wrote the 21 topics (0 questions: none reviewed yet). Steps 8 and 9 not started.
+
+Done when: the owner has reviewed the topic graph and it has no cycles; the typed papers are split and tagged, with the owner's corrections; each topic shows its PYQ weight with paper counts and a coverage status; and every question and tag traces to a file and page.
 
 ## Phase 4 plan (approved 2026-12-02)
 
@@ -48,7 +70,7 @@ Status (2026-12-02): steps 1 to 6 built and tested with stand-ins (418 tests pas
 - [ ] Owner: two test accounts and `scripts.check_supabase` all PASS (step 5)
 - [x] Owner: push to a private GitHub repository and deploy on Streamlit Community Cloud (step 6); owner's login and a cited answer work on the deployed app (2026-12-03)
 - [ ] Owner: 5-student test; demo video
-- [ ] Owner approves Phase 4
+- [x] Owner approves Phase 4 (2026-12-03, with the two-account check, the 5-student test and the demo video still open; the two-account check comes before any students are invited)
 
 Needs from the owner: free accounts for Supabase, Qdrant Cloud and Streamlit Community Cloud, and an SMTP provider; keys in `.env` and in the Streamlit secrets; confirmation of the instructors' permission before the cloud upload; the Gemini decision (without it, the deployed chat shows matching pages); pushing to GitHub; the 5-student test.
 
