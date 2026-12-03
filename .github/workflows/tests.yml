@@ -1,0 +1,38 @@
+# Runs every test on each push and pull request (Phase 9). No secrets: the tests
+# use stand-ins for Supabase, Gemini, Qdrant Cloud and Google Drive, and invented
+# course data. Nothing here can reach the real services.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions pinned to a commit (the release named in the comment, checked 2026-12-03).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-ci.txt
+      - name: Install
+        run: python -m pip install -r requirements-ci.txt
+      - name: Test
+        run: python -m pytest -q -p no:cacheprovider

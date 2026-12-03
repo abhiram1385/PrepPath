@@ -15,7 +15,7 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 6 | Lessons | Done (approved 2026-12-03) |
 | 7 | Diagnosis, practice and planner | Done, approved on 2026-12-03. Short tasks moved whole to the next day: later |
 | 8 | Mock paper | Done, approved on 2026-12-03. Two-account check (now with mock attempts) still open |
-| 9 | Complete and ship | Plan approved 2026-12-03; 9a (admin page) done and checked on the deployed app; 9b (one ingestion command) done, real dry run on CE 361; 9c next |
+| 9 | Complete and ship | Plan approved 2026-12-03; 9a (admin page) done and checked on the deployed app; 9b (one ingestion command) done, real dry run on CE 361; 9c (end-to-end test and CI) built, first GitHub run pending; 9d next |
 
 ## Phase 9 plan (approved 2026-12-03)
 
