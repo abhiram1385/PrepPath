@@ -96,7 +96,18 @@ class StudyPageChecks:
         self.assertEqual(app.success[0].value, "Right. Your mastery of this topic is now 30%.")
         self.assertEqual(self.study_store().mastery("XY101"), {"floods": 0.3})
 
+    def test_trace_before_any_plan_names_the_gap_only(self):
+        app = self.started(PRACTICE)
+        app.selectbox(key="practice_topic").set_value("floods").run()
+        app.text_input(key="answer_floods-g3").input("5").run()
+        self.button(app, "check_floods-g3")
+        app.radio(key="trace_rain-g1").set_value("kg").run()
+        self.button(app, "trace_check_rain-g1")
+        self.assertIn("Set your exam date on Today's plan", app.success[0].value)
+        self.assertIsNone(self.study_store().study_settings("XY101"))
+
     def test_hint_ladder_and_a_wrong_answer_starts_the_trace(self):
+        self.study_store().save_study_settings("XY101", exam_date=study.today() + timedelta(days=5), daily_hours=2)
         app = self.started(PRACTICE)
         app.selectbox(key="practice_topic").set_value("floods").run()
         self.button(app, "ladder_floods-g3")

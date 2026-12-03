@@ -97,6 +97,9 @@ class FakeStore:
         return self.settings.get(course_code)
 
     def save_study_settings(self, course_code, **fields):
+        # like the real store: without the setup (exam date and hours) there is no row to change
+        if course_code not in self.settings and not {"exam_date", "daily_hours"} <= set(fields):
+            return
         row = self.settings.setdefault(course_code, {"course_code": course_code, "diagnostic_done": False,
                                                      "focus_topic": ""})
         row.update({k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()})

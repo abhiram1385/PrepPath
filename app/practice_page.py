@@ -160,8 +160,10 @@ def trace(store, code: str, names: dict, questions: list[dict]) -> bool:
         st.session_state.pop("trace")
         if weakest == state["topic"] and not results:
             return False  # the topic has no prerequisites: nothing to trace
-        store.save_study_settings(code, focus_topic=weakest)
-        st.session_state["trace_result"] = weakest
+        planned = store.study_settings(code) is not None
+        if planned:
+            store.save_study_settings(code, focus_topic=weakest)
+        st.session_state["trace_result"] = (weakest, planned)
         back_to(state["topic"])
         st.rerun()
     q = study.quick_question(questions, next_topic)
@@ -190,9 +192,15 @@ def back_to(topic_id: str) -> None:
 
 
 def result_note(names: dict) -> None:
-    weakest = st.session_state.pop("trace_result", None)
-    if weakest in names:
-        st.success(f"The gap starts at **{plain(names[weakest])}**. Your plan now puts it first, right after anything it builds on.")
+    weakest, planned = st.session_state.pop("trace_result", (None, False))
+    if weakest not in names:
+        return
+    if planned:
+        st.success(f"The gap starts at **{plain(names[weakest])}**. "
+                   "Your plan now puts it first, right after anything it builds on.")
+    else:
+        st.success(f"The gap starts at **{plain(names[weakest])}**. Set your exam date on Today's plan "
+                   "to get a plan; practise this topic first.")
 
 
 def _answer(q: dict) -> str:

@@ -130,15 +130,26 @@ class SupabaseStore:
         return rows[0] if rows else None
 
     def save_study_settings(self, course_code: str, **fields) -> None:
-        """Insert or change the student's settings: exam_date (date or ISO text),
-        daily_hours, diagnostic_done, focus_topic. Fields left out keep their value
-        (or their default in a new row)."""
+        """Save the student's settings: exam_date (date or ISO text), daily_hours,
+        diagnostic_done, focus_topic. Fields left out keep their value.
+
+        With the exam date and hours (the setup form) the row is inserted or changed
+        (upsert). Other fields alone change the existing row (update): an upsert
+        would be refused, because Postgres checks the new row's required columns
+        (exam_date, daily_hours) before it finds the existing one. Without a row
+        (no setup yet) such an update changes nothing; the plan needs setup anyway."""
         row = {"course_code": course_code, **fields}
         if hasattr(row.get("exam_date"), "isoformat"):
             row["exam_date"] = row["exam_date"].isoformat()
-        self._run(lambda: self._client.table("study_settings")
-                  .upsert(row, on_conflict="user_id,course_code", default_to_null=False,
-                          returning=ReturnMethod.minimal).execute())
+        if "exam_date" in row and "daily_hours" in row:
+            self._run(lambda: self._client.table("study_settings")
+                      .upsert(row, on_conflict="user_id,course_code", default_to_null=False,
+                              returning=ReturnMethod.minimal).execute())
+        else:
+            changes = {k: v for k, v in row.items() if k != "course_code"}
+            self._run(lambda: self._client.table("study_settings")
+                      .update(changes, returning=ReturnMethod.minimal)
+                      .eq("course_code", course_code).execute())
 
     def mastery(self, course_code: str) -> dict[str, float]:
         response = self._run(lambda: self._client.table("mastery").select("topic_id,mastery")

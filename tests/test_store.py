@@ -88,6 +88,17 @@ class StoreTest(unittest.TestCase):
         for row in (settings, *mastery_rows, attempt, read):
             self.assertNotIn("user_id", row)  # the database fills it from the login
 
+    def test_a_partial_settings_change_is_an_update_not_an_upsert(self):
+        # An upsert of only diagnostic_done is refused by Postgres (exam_date and
+        # daily_hours are NOT NULL in the row it would insert): found on the deployed app.
+        client = FakeClient([])
+        SupabaseStore(client).save_study_settings("XY101", diagnostic_done=True, focus_topic="")
+        names = [name for name, _, _ in client.calls]
+        self.assertNotIn("upsert", names)
+        update = next(args for name, args, _ in client.calls if name == "update")
+        self.assertEqual(update[0], {"diagnostic_done": True, "focus_topic": ""})
+        self.assertIn(("eq", ("course_code", "XY101"), {}), client.calls)  # row-level security adds the user
+
     def test_failures(self):
         with self.assertRaises(StoreError):
             SupabaseStore(FakeClient(fail=True)).use_message()
