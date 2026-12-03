@@ -13,7 +13,7 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 4 | Login and first deployment | Done, approved on 2026-12-03. Two-account check, 5-student test and demo video still open |
 | 5 | Topics and PYQs | Done (approved 2026-12-03) |
 | 6 | Lessons | Done (approved 2026-12-03) |
-| 7 | Diagnosis, practice and planner | Built, reviewed and published; laptop flow works. Deployed check and a few redone questions open (plan approved 2026-12-03) |
+| 7 | Diagnosis, practice and planner | Built, reviewed, published; the full student flow works on the deployed app. Waiting for approval (plan approved 2026-12-03) |
 | 8 | Mock paper | Not started |
 | 9 | Complete and ship | Not started |
 
