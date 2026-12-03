@@ -147,6 +147,11 @@ MAX_QUESTION_CHARS = 1000
 # similarity. Tuned by scripts.evaluate_chat on the tune half of the CE 361
 # draft questions (2026-12-02); re-tune after the owner checks the questions.
 REFUSAL_THRESHOLDS = {"dense": 0.782, "hybrid": 0.781, "hybrid+rerank": 0.885}
+# Comparison with plain Gemini (Phase 9f, preppath/chat/baseline.py).
+# A key point counts as covered when this share of its content words is in the answer.
+KEY_POINT_WORD_SHARE = 0.6
+BLIND_PAIRS = 10  # answer pairs the owner grades without knowing which system wrote which
+COMPARE_RETRY_WAITS = (20, 60, 60, 120)  # seconds to wait when Gemini is busy (503) or rate-limited
 
 # Login and deployment (Phase 4). Checked against Supabase docs on 2026-12-02.
 ALLOWED_EMAIL_DOMAIN = "iitk.ac.in"  # also enforced by the sign-up hook in supabase/

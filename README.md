@@ -10,7 +10,7 @@ Phase 0 (setup) is done. Phase 1 (Drive ingestion) is done for CE 361: 63 files 
 
 Phase 9 (complete and ship) is under way: an Admin page for admin accounts (reported answers, monitoring, published content), one laptop admin app for every review page, and one command that takes a course from its Drive folders to the cloud index, stopping for the owner's review and resuming after a failure (`scripts.pipeline`). An end-to-end test runs the whole student flow, and GitHub Actions runs every test on each push, with no secrets (`.github/workflows/tests.yml`). The Admin page shows model calls and answer times, and `scripts.backup` saves the database to the laptop and tests a restore on a copy (docs/deploy.md, section 14).
 
-To fetch and review course material, see [docs/ingestion.md](docs/ingestion.md). To parse, index and inspect it, see [docs/indexing.md](docs/indexing.md). To use and evaluate the chat, see [docs/chat.md](docs/chat.md). To set up login and deploy, see [docs/deploy.md](docs/deploy.md).
+To fetch and review course material, see [docs/ingestion.md](docs/ingestion.md). To parse, index and inspect it, see [docs/indexing.md](docs/indexing.md). To use and evaluate the chat, see [docs/chat.md](docs/chat.md). The evaluation results are in [docs/evaluation.md](docs/evaluation.md). To set up login and deploy, see [docs/deploy.md](docs/deploy.md).
 
 ## Setup
 

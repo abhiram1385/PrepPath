@@ -65,6 +65,9 @@ class ModeResult:
     wrongly_refused: list[str] = field(default_factory=list)
     wrongly_answered: list[str] = field(default_factory=list)
     tune_accuracy: float | None = None
+    app_threshold: float | None = None  # config.REFUSAL_THRESHOLDS: what the app uses
+    app_accuracy: float | None = None  # on the report half, with app_threshold
+    app_mistakes: list[str] = field(default_factory=list)
 
 
 def split(text: str) -> str:
@@ -106,8 +109,8 @@ def load_answer_items(path: Path) -> list[Item]:
         def bad(problem: str, number=number) -> EvalFileError:
             return EvalFileError(f"{path.name}, row {number}: {problem}")
 
-        if not row["question"]:
-            continue
+        if not row["question"] or row.get("check", "").lower() == "drop":
+            continue  # empty, or left out by the owner
         answerable = row["answerable"].lower()
         if answerable not in ("yes", "no"):
             raise bad("answerable must be yes or no.")
@@ -178,11 +181,17 @@ def evaluate(searcher, course_code: str, items: list[Item], progress=None) -> li
                    for i, s in shown]
         accuracy = (sum(answered == i.answerable for i, answered in decided) / len(decided)
                     if decided else None)
+        app_threshold = config.REFUSAL_THRESHOLDS.get(mode)
+        app = [(i, s is not None and app_threshold is not None and s >= app_threshold) for i, s in shown]
+        app_wrong = [i.text for i, answered in app if answered != i.answerable]
         results.append(ModeResult(
             mode, recall, mrr, len(ranks), threshold, accuracy, len(decided),
             wrongly_refused=[i.text for i, answered in decided if i.answerable and not answered],
             wrongly_answered=[i.text for i, answered in decided if answered and not i.answerable],
             tune_accuracy=tune_accuracy,
+            app_threshold=app_threshold,
+            app_accuracy=(len(app) - len(app_wrong)) / len(app) if app else None,
+            app_mistakes=app_wrong,
         ))
     return results
 
@@ -240,19 +249,23 @@ def format_report(course_code: str, items: list[Item], results: list[ModeResult]
         "- Refusal accuracy: share of answer-set questions where answering or "
         "refusing was right. The score checked is the reranker's for "
         "hybrid+rerank, and the best dense cosine similarity otherwise.",
+        "- At the app's threshold: refusal accuracy on the same questions with the "
+        "threshold the app uses (config.REFUSAL_THRESHOLDS), not tuned on this course.",
         "",
         f"| Search | Recall@{k} | MRR | Refusal threshold | Refusal accuracy (tune half) "
-        "| Refusal accuracy | Wrongly refused | Wrongly answered |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Refusal accuracy | Wrongly refused | Wrongly answered | At the app's threshold |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         threshold = "-" if r.threshold is None else f"{r.threshold:.3f}"
         accuracy = "-" if r.refusal_accuracy is None else f"{r.refusal_accuracy:.0%}"
         tuned = "-" if r.tune_accuracy is None else f"{r.tune_accuracy:.0%}"
+        app = ("-" if r.app_accuracy is None or r.app_threshold is None
+               else f"{r.app_accuracy:.0%} ({r.app_threshold:.3f})")
         lines.append(
             f"| {r.mode} | {r.recall:.0%} ({r.retrieval_questions} q) | {r.mrr:.3f} "
             f"| {threshold} | {tuned} | {accuracy} ({r.refusal_questions} q) "
-            f"| {len(r.wrongly_refused)} | {len(r.wrongly_answered)} |"
+            f"| {len(r.wrongly_refused)} | {len(r.wrongly_answered)} | {app} |"
         )
     if answer_set:
         lines += ["", f"> With {len(answer_set)} answer-set questions, one question is "
@@ -263,14 +276,18 @@ def format_report(course_code: str, items: list[Item], results: list[ModeResult]
         lines.append(f"- {grades[0]} of {grades[1]} graded answers were faithful "
                      f"({grades[0] / grades[1]:.0%}), graded by the owner.")
     else:
-        lines.append("- Not measured: answers are generated only when the LLM is allowed "
-                     "(config.LLM_ALLOWED), and the owner grades them.")
+        lines.append("- Not graded yet: the run writes answers to grade when the LLM is allowed "
+                     "(config.LLM_ALLOWED); the owner fills the `faithful` column.")
     for r in results:
         if r.wrongly_refused or r.wrongly_answered:
             lines += ["", f"## Mistakes: {r.mode}", ""]
             lines += [f"- Refused, but answerable: {_cell(t)}" for t in r.wrongly_refused]
             lines += [f"- Answered, but not in the material: {_cell(t)}"
                       for t in r.wrongly_answered]
+    for r in results:
+        if r.app_mistakes:
+            lines += ["", f"## Mistakes at the app's threshold: {r.mode}", ""]
+            lines += [f"- {_cell(t)}" for t in r.app_mistakes]
     return "\n".join(lines) + "\n"
 
 

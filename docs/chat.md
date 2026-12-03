@@ -63,8 +63,34 @@ Copy the tuned threshold for the setup you use into `REFUSAL_THRESHOLDS`.
 
 Only when the LLM is allowed: the run writes `data/eval/CE361_faithfulness.csv` with an answer to each answerable report-half question. Fill the `faithful` column with `yes` (every claim is supported by a cited page) or `no`, then run the command again: the report counts the grades. The file is never overwritten; move it away to generate new answers.
 
+### Checking the question files (Phase 9f)
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run scripts/eval_check_app.py
+```
+
+Also in the laptop admin app under Evaluation → Evaluation questions. Each question is shown with the page it points to (the indexed text and a picture of the page). **Correct**, **Drop** and **Save as to fix** (with a note) write to the CSV at once, in the columns `check` (`ok`, `fix` or `drop`) and `owner_note`. Dropped questions are left out of every evaluation. Questions in your own words can be added at the bottom; they are marked correct. Close the CSV in Excel while using the page.
+
+### PrepPath against plain Gemini (Phase 9f)
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.evaluate_chat compare --course CE361
+```
+
+Both systems answer the report-half questions of the answer set. Plain Gemini gets only the question and the course name, no passages, and may decline ("I cannot answer this"). The code is `preppath/chat/baseline.py`. Measures per system:
+
+| Measure | Meaning |
+|---|---|
+| Refusal accuracy | Answered when the material answers it, declined when not |
+| Right page cited | Share of answered, answerable questions citing a page that answers it (plain Gemini cannot see the pages) |
+| Key points covered | Rough check by our code: share of key points with most of their content words (`KEY_POINT_WORD_SHARE`) in the answer |
+| Blind grades | Your grades (right, partly, wrong) of `BLIND_PAIRS` answer pairs |
+
+The answers are saved in `data/eval/CE361_comparison.json`; running the command again reuses them and only rebuilds the report (`--again` asks both systems again). The blind sheet is `data/eval/CE361_blind_grades.csv`, with answers A and B in a random order and citation marks and source lists taken out; which system wrote A is in `CE361_blind_key.json`, so do not open that file before grading. Grade on the checking page ("Blind answer pairs"), then run the command again. The report is `data/reports/CE361_comparison.md`. A busy Gemini (503, 429) is asked again after `COMPARE_RETRY_WAITS`.
+
 ## Limitations
 
+- The key-point measure matches words, not meaning: an answer that says the same thing in other words scores lower. The blind grades are the real check.
 - The index is local. The deployed app has no index until Phase 4.
 - Equations in typed PDFs are not read as text (see [indexing.md](indexing.md)), so answers about a formula may cite the right page without quoting it.
 - Without the LLM there is no rewriting by the model: a short follow-up is joined to the previous question by a simple rule.

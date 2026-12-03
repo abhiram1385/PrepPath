@@ -7,16 +7,24 @@ threshold tuned on one half of the questions and reported on the other. If the
 LLM is allowed (config.LLM_ALLOWED), it also writes answers for the owner to
 grade for faithfulness: data/eval/<course>_faithfulness.csv.
 
+    python -m scripts.evaluate_chat compare --course CE361
+
+Asks PrepPath and plain Gemini (no course passages) the answer set's report-half
+questions, writes a blind grading sheet for the owner and the report
+data/reports/<course>_comparison.md (preppath/chat/baseline.py). The answers
+are saved, so running it again after grading only rebuilds the report.
+
 Needs the local index from `python -m scripts.index run`. Close the chat app
 first: only one program can open the local index at a time.
 """
 
 import argparse
+import json
 import os
 import sys
 
 from preppath import config
-from preppath.chat import evaluate
+from preppath.chat import baseline, evaluate
 from preppath.chat.chat import Chat
 from preppath.chat.llm import load_llm
 from preppath.chat.search import RERANKED, Reranker, Searcher
@@ -28,15 +36,79 @@ from preppath.ingest.pipeline import CourseFiles
 
 def main(argv: list[str] | None = None, searcher=None, llm=None) -> int:
     parser = argparse.ArgumentParser(description="PrepPath chat evaluation (laptop only)")
-    parser.add_argument("command", choices=("run",))
+    parser.add_argument("command", choices=("run", "compare"))
     parser.add_argument("--course", required=True, help="course code, e.g. CE361")
+    parser.add_argument("--again", action="store_true",
+                        help="compare: ask both systems again instead of reusing the saved answers")
     args = parser.parse_args(argv)
     _utf8_console()
     try:
+        if args.command == "compare":
+            return _compare(args.course, args.again, searcher, llm)
         return _run(args.course, searcher, llm)
     except (OSError, ValueError, RuntimeError) as error:  # includes bad question files
         print(f"Stopped: {error}", file=sys.stderr)
         return 1
+
+
+comparison_files = baseline.comparison_files  # kept here for the command's users
+
+
+def _compare(course: str, again: bool, searcher, llm) -> int:
+    """PrepPath and plain Gemini on the answer set's report half (preppath/chat/baseline.py)."""
+    courses = load_courses(config.COURSES_FILE)
+    if course not in courses:
+        print(f"Unknown course {course!r}.", file=sys.stderr)
+        return 1
+    files = CourseFiles(course, config.DATA_DIR)
+    paths = comparison_files(course, files.data_dir)
+    items = evaluate.load_items(compare.questions_path(files),
+                                evaluate.answer_questions_path(course, files.data_dir))
+    if paths["answers"].exists() and not again:
+        rows = baseline.load_rows(paths["answers"])
+        print(f"Using the saved answers in {paths['answers']} (--again asks again).")
+    else:
+        client = None
+        if searcher is None or llm is None:
+            config.load_env()
+            llm = load_llm()
+            if llm is None:
+                print("The comparison needs Gemini: LLM_ALLOWED in config.py and GEMINI_API_KEY in .env.",
+                      file=sys.stderr)
+                return 1
+            client = vector_index.open_local()
+            name = vector_index.collection_name(config.EMBEDDING_MODEL, config.SPARSE_MODEL)
+            print("Loading the search models...")
+            searcher = Searcher(client, name, FastEmbedder(), Reranker())
+        try:
+            chat = Chat(searcher, course, llm, RERANKED)  # as the deployed app: threshold from config
+            name = courses[course].name
+            print(f"Asking PrepPath and plain Gemini {len(baseline.questions(items))} questions...")
+            rows = baseline.compare(items, {
+                baseline.PREPPATH: lambda q: baseline.preppath_answer(chat, q),
+                baseline.PLAIN: lambda q: baseline.plain_answer(llm, course, name, q),
+            })
+        finally:
+            if client is not None:
+                client.close()
+        baseline.save_rows(rows, paths["answers"])
+    if not paths["sheet"].exists():
+        sheet, key = baseline.blind_sheet(rows, seed=course)
+        baseline.write_blind(sheet, key, paths["sheet"], paths["key"])
+        print(f"Wrote {len(sheet)} answer pairs to grade blind: {paths['sheet']}")
+    blind = None
+    if paths["key"].exists():
+        key = json.loads(paths["key"].read_text(encoding="utf-8"))
+        blind = baseline.blind_scores(baseline.read_blind(paths["sheet"]), key)
+    paths["report"].parent.mkdir(parents=True, exist_ok=True)
+    paths["report"].write_text(baseline.format_report(course, rows, blind), encoding="utf-8")
+    for system in baseline.SYSTEMS:
+        s = baseline.summarize(rows, system)
+        accuracy = "-" if s.refusal_accuracy is None else f"{s.refusal_accuracy:.0%}"
+        print(f"{baseline.SYSTEMS[system]:13} refusal accuracy {accuracy}, wrongly refused "
+              f"{len(s.wrongly_refused)}, wrongly answered {len(s.wrongly_answered)}, errors {s.errors}")
+    print(f"Report: {paths['report']}")
+    return 0
 
 
 def _run(course: str, searcher, llm) -> int:

@@ -36,6 +36,8 @@ COLUMNS = ("question", "file", "pages", "source", "notes")
 # Optional: other places that answer the question equally well, such as the
 # same topic in another year's slides: "path @ 3;4 | other path @ 7".
 ALSO = "also"
+# Optional: the owner's check (preppath/chat/question_check.py); "drop" leaves the row out.
+CHECK, DROP = "check", "drop"
 ALSO_SEPARATOR, AT = "|", "@"
 SOURCES = ("paper", "own")  # from a quiz or exam paper, or in the owner's words
 EXAMPLE_MARK = "EXAMPLE"  # notes of the template's invented rows start with this
@@ -170,8 +172,9 @@ def load_questions(path: Path) -> list[Question]:
     if missing:
         raise QuestionFileError(f"{path}: missing column(s): {', '.join(missing)}.")
     position = {name: header.index(name) for name in COLUMNS}
-    if ALSO in header:
-        position[ALSO] = header.index(ALSO)
+    for optional in (ALSO, CHECK):
+        if optional in header:
+            position[optional] = header.index(optional)
 
     questions = []
     for number, values in enumerate(rows[1:], start=2):
@@ -182,6 +185,8 @@ def load_questions(path: Path) -> list[Question]:
             for name, index in position.items()
         }
         cell.setdefault(ALSO, "")
+        if cell.get(CHECK, "").lower() == DROP:
+            continue  # the owner left this question out
         questions.append(_question(number, cell, path))
     if not questions:
         raise QuestionFileError(f"{path} has no questions yet.")

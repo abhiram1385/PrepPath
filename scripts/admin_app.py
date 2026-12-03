@@ -4,7 +4,8 @@
 
 Files: approve documents and correct their labels (review), blind hand labels,
 the chunks of any parsed file, and typed transcripts of handwritten pages. Course content: topics and PYQ tags, lessons,
-practice questions and hints, mock papers. Each page is the same review page as
+practice questions and hints, mock papers. Evaluation: checking the
+question files of the chat evaluation. Each page is the same review page as
 before (each can still be run on its own); this app only puts them under one
 sidebar. It runs on the laptop because it reads the course files and the laptop
 data folders; reported answers and monitoring are on the deployed app's Admin page.
@@ -24,6 +25,9 @@ PAGES = {
         ("lessons_app.py", "Lessons"),
         ("practice_app.py", "Practice questions and hints"),
         ("mock_app.py", "Mock papers"),
+    ],
+    "Evaluation": [
+        ("eval_check_app.py", "Evaluation questions"),
     ],
 }
 

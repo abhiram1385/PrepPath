@@ -123,9 +123,18 @@ class EvaluateTest(unittest.TestCase):
         text = evaluate.format_report(COURSE, self.items, results, None)
         self.assertIn("| hybrid+rerank | 100%", text)
         self.assertIn("Faithfulness", text)
-        self.assertIn("Not measured", text)
+        self.assertIn("Not graded yet", text)
+        self.assertIn("At the app's threshold", text)
         self.assertIn("3 of 4 graded answers were faithful (75%)",
                       evaluate.format_report(COURSE, self.items, results, (3, 4)))
+
+    def test_accuracy_at_the_apps_threshold(self):
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {RERANKED: 1000.0}):  # refuses everything
+            rerank = evaluate.evaluate(self.searcher, COURSE, self.items)[-1]
+        report = [i for i in self.items if i.half == evaluate.REPORT]
+        self.assertEqual(rerank.app_threshold, 1000.0)
+        self.assertEqual(rerank.app_accuracy, sum(not i.answerable for i in report) / len(report))
+        self.assertEqual(rerank.app_mistakes, [i.text for i in report if i.answerable])
 
     def test_answers_for_grading_and_reading_grades(self):
         with tempfile.TemporaryDirectory() as folder:
