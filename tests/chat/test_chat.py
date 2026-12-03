@@ -106,6 +106,15 @@ class RewriteTest(unittest.TestCase):
                          ("How is a confined aquifer recharged?", False))
         self.assertIn("PREVIOUS:", chat.prompt.REWRITE_SYSTEM)
 
+    def test_a_request_pointing_back_counts_even_if_the_model_misses_it(self):
+        llm = FakeLLM(rewrite="Can you give me a numerical example of a confined aquifer?")
+        understand = Chat(None, COURSE, llm).understand
+        self.assertEqual(understand("give me a numerical example of that", self.history),
+                         ("Can you give me a numerical example of a confined aquifer?", True))
+        # An example of something new does not point back: it is searched as usual.
+        llm.rewrite = "Give an example of an unconfined aquifer."
+        self.assertFalse(understand("give an example of an unconfined aquifer", self.history)[1])
+
     def test_without_the_model_a_rule_spots_a_request_to_explain_again(self):
         understand = Chat(None, COURSE, None).understand
         for text in ("explain that more simply", "give me an example", "I don't understand",
@@ -152,13 +161,14 @@ class AgainTest(unittest.TestCase):
 
     def test_a_new_question_or_no_previous_answer_goes_through_the_search(self):
         cases = (
-            (FakeLLM("Off topic [1].", rewrite="What is quicksort?"), self.first.passages),
-            (FakeLLM("Off topic [1].", rewrite="PREVIOUS: Explain it simply."), []),  # last reply not an answer
+            ("and what is quicksort?", FakeLLM("Off topic [1].", rewrite="What is quicksort?"), self.first.passages),
+            ("explain that more simply", FakeLLM("Off topic [1].", rewrite="PREVIOUS: Explain it simply."),
+             []),  # the last reply was not an answer
         )
-        for llm, previous in cases:
+        for question, llm, previous in cases:
             with self.subTest(previous=bool(previous)):
                 reply = Chat(self.searcher, COURSE, llm, RERANKED, 1000.0).reply(
-                    "explain that more simply", self.history, previous=previous)
+                    question, self.history, previous=previous)
                 self.assertEqual((reply.kind, reply.again), (REFUSAL, False))
 
 

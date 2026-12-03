@@ -31,6 +31,8 @@ AGAIN_RULE = re.compile(
     r"|explain (it|this|that) (again|more)|what do you mean|(don'?t|did ?n'?t|do not) (understand|get))\b",
     re.I,
 )
+# Words that point back at the answer above.
+POINTS_BACK = re.compile(r"\b(it|its|this|that|these|those|them|above|your answer)\b", re.I)
 
 REFUSAL_TEXT = (
     "I could not find this in your course material, so I will not guess. "
@@ -108,6 +110,10 @@ class Chat:
                 again = text.upper().startswith(prompt.AGAIN)
                 if again:
                     text = text[len(prompt.AGAIN):].strip()
+                # The model does not always mark it ("a numerical example of that"): a short
+                # message asking for an example or a simpler version OF THAT counts too.
+                again = again or (short and bool(AGAIN_RULE.search(question))
+                                  and bool(POINTS_BACK.search(question)))
                 if 0 < len(text) <= config.MAX_QUESTION_CHARS:
                     return text, again
             except LLMError:
