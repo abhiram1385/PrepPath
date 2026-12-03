@@ -77,6 +77,12 @@ Columns: `question`; `file` (the path, as in the review CSV); `pages` (e.g. `3;4
 
 The first run downloads the candidate models (about 1.2 GB in total). The result goes to `data/reports/CE361_model_comparison.md`. The question set is course material and stays out of Git.
 
+A full run takes about 35 minutes on this laptop (Splade alone about 10). To save time, leave out candidates with `--skip` (repeat it; the current models always run, and the report names what was left out):
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.compare_models run --course CE351 --skip prithivida/Splade_PP_en_v1 --skip nomic-ai/nomic-embed-text-v1.5-Q --skip Qdrant/minicoil-v1
+```
+
 ## How it works
 
 1. **Choose files.** Approved in the review CSV, unchanged since approval, not a duplicate.

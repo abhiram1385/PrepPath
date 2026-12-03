@@ -2,6 +2,10 @@
 
     python -m scripts.compare_models template --course CE361   write the question CSV
     python -m scripts.compare_models run --course CE361        index, search, report
+    python -m scripts.compare_models run --course CE351 --skip prithivida/Splade_PP_en_v1
+
+`--skip` leaves out a candidate model (repeat it for several), to save time; the
+current models cannot be skipped. The report names the models left out.
 
 `run` needs the course's chunks, made by `python -m scripts.index run`. Each
 model is indexed into a separate Qdrant folder under data/eval/, never the real
@@ -23,6 +27,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="PrepPath model comparison (laptop only)")
     parser.add_argument("command", choices=("template", "run"))
     parser.add_argument("--course", required=True, help="course code, e.g. CE361")
+    parser.add_argument("--skip", action="append", default=[], metavar="MODEL",
+                        help="run: leave out this candidate model (repeat for several)")
     args = parser.parse_args(argv)
     _utf8_console()
     try:
@@ -73,6 +79,11 @@ def _execute(args: argparse.Namespace) -> int:
         print(no_chunks, file=sys.stderr)
         return 1
 
+    try:
+        dense_models, sparse_models = chosen_models(args.skip)
+    except ValueError as error:
+        print(f"Stopped: {error}", file=sys.stderr)
+        return 1
     cache_dir = files.data_dir / config.MODELS_DIR.name
     print(f"{len(questions)} questions, {len(chunks)} chunks.")
     print(f"Models not yet in {cache_dir} are downloaded first (over 1 GB in all).")
@@ -86,12 +97,17 @@ def _execute(args: argparse.Namespace) -> int:
             load_dense=lambda model: embed.DenseModel(model, cache_dir),
             load_sparse=lambda model: embed.SparseModel(model, cache_dir),
             progress=lambda step: print(f"  {step}", flush=True),
+            dense_models=dense_models,
+            sparse_models=sparse_models,
         )
     finally:
         client.close()
 
     report = compare.report_path(files)
     compare.write_report(report, result)
+    if args.skip:
+        with open(report, "a", encoding="utf-8") as file:
+            file.write(f"\nLeft out on request (--skip): {', '.join(sorted(set(args.skip)))}.\n")
     print()
     for skipped, reason in result.skipped:
         print(f"Left out row {skipped.row}: {reason}")
@@ -103,6 +119,19 @@ def _execute(args: argparse.Namespace) -> int:
                   f"MRR {r.mrr:.3f}")
     print(f"Report: {report}")
     return 0
+
+
+def chosen_models(skip: list[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The candidate models without the skipped ones. The current models always run."""
+    skip = set(skip)
+    unknown = skip - set(config.DENSE_CANDIDATES) - set(config.SPARSE_CANDIDATES)
+    if unknown:
+        raise ValueError(f"not a candidate model: {', '.join(sorted(unknown))}")
+    current = skip & {config.EMBEDDING_MODEL, config.SPARSE_MODEL}
+    if current:
+        raise ValueError(f"the current model cannot be skipped: {', '.join(sorted(current))}")
+    return (tuple(m for m in config.DENSE_CANDIDATES if m not in skip),
+            tuple(m for m in config.SPARSE_CANDIDATES if m not in skip))
 
 
 def _utf8_console() -> None:

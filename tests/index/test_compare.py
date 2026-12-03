@@ -506,6 +506,30 @@ class CommandTest(TempFolderTest):
         expected = len(config.DENSE_CANDIDATES) * 2 + len(config.SPARSE_CANDIDATES)
         self.assertEqual(out.count("recall@"), expected)
 
+    def test_skipped_models_are_left_out_and_named(self):
+        self.write_questions()
+        with ChunkStore(self.files.database) as store:
+            store.replace_course("C1", make_chunks())
+        dense, sparse = config.DENSE_CANDIDATES[-1], config.SPARSE_CANDIDATES[-1]
+        with mock.patch.object(embed, "DenseModel", lambda name, cache: FakeDense(name)), \
+                mock.patch.object(embed, "SparseModel", lambda name, cache: FakeSparse(name)):
+            code, out, errors = self.run_command("run", "--course", "C1", "--skip", dense, "--skip", sparse)
+        self.assertEqual(code, 0, errors)
+        self.assertNotIn(dense, out)
+        self.assertEqual(out.count("recall@"), (len(config.DENSE_CANDIDATES) - 1) * 2
+                         + len(config.SPARSE_CANDIDATES) - 1)
+        self.assertIn(f"Left out on request (--skip): {', '.join(sorted((dense, sparse)))}.",
+                      compare.report_path(self.files).read_text(encoding="utf-8"))
+
+    def test_unknown_or_current_model_cannot_be_skipped(self):
+        self.write_questions()
+        with ChunkStore(self.files.database) as store:
+            store.replace_course("C1", make_chunks())
+        for model, problem in (("no/such-model", "not a candidate"), (config.EMBEDDING_MODEL, "current model")):
+            code, _, errors = self.run_command("run", "--course", "C1", "--skip", model)
+            self.assertEqual(code, 1)
+            self.assertIn(problem, errors)
+
 
 if __name__ == "__main__":
     unittest.main()
