@@ -161,6 +161,11 @@ Still to run: `scripts.check_supabase` with two real test accounts (one outside 
 
 None yet.
 
+## Phase 5 approval (2026-12-03)
+
+- The owner approved Phase 5 on 2026-12-03. The three understanding questions (prerequisite loops, blending with few papers, what partial coverage means) were asked; the owner chose to study the project in depth after it is finished, and the assistant wrote short answers for later.
+- Open from Phase 5: tables inside questions show as rows of `|` characters; the "ff" ligature read as "!" ("Runo!", "E!ective") in the parsed text, which also reaches the chat's passages; the Darcy's law refusal.
+
 ## Phase 5: topic graph draft (2026-12-03)
 
 - Input: the 2025 handout's text (email addresses removed) and the headings of 37 approved slide and lecture files (about 7,000 characters). Model `gemini-3.5-flash-lite`, JSON output with a schema.
