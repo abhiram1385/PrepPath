@@ -27,6 +27,7 @@ TEXT_CACHE_DIR = DATA_DIR / "text"  # extracted text, keyed by file hash
 REVIEW_DIR = DATA_DIR / "review"  # review CSVs the owner edits
 LABELS_DIR = DATA_DIR / "labels"  # hand labels for measuring accuracy
 REPORTS_DIR = DATA_DIR / "reports"
+PIPELINE_DIR = DATA_DIR / "pipeline"  # Phase 9: where scripts.pipeline remembers each course's last run
 
 # Google Drive. Facts checked on 2026-12-01 (see docs/plan.md).
 DRIVE_SCOPES = ("https://www.googleapis.com/auth/drive.readonly",)

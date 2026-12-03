@@ -77,9 +77,27 @@ You can also edit `data/review/CE361.csv` in Excel: correct `doc_type`, `exam_ty
 
 Keep books and student submissions at `no`.
 
+## One command for all of it (Phase 9)
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.pipeline run --course CE361
+.\.venv\Scripts\python.exe -m scripts.pipeline status --course CE361
+```
+
+`scripts.pipeline` runs four steps in order and remembers where it stopped (`data/pipeline/<course>.json`):
+
+1. **fetch**: the same as `scripts.ingest run` (`--offline` skips Drive).
+2. **review**: refreshes the review file (your decisions are kept; a file whose content changed goes back to "not reviewed") and **stops** until every downloaded file has a saved decision and at least one is approved. Review them on the admin app (`python -m streamlit run scripts/admin_app.py`, **Approve files and correct labels**), then run the same command again: it starts at review, without fetching again.
+3. **index**: the same as `scripts.index run` (parses are cached, so a rerun only does new or changed files).
+4. **upload**: the same as `scripts.upload_index run`. Only approved files; scans and privacy-flagged files stay out unless you add `--include-scans` / `--include-flagged`; nothing leaves the laptop unless you add `--permission-confirmed`. A real upload removes from the cloud any file of the course that is not allowed, so pass the same options as last time: CE 361 needs `--include-flagged` (your decision on the two course handouts flagged only for printed email addresses).
+
+A step that fails stops the run, and the next run starts at that step (`--from fetch|review|index|upload` chooses the step). A problem with one file does not stop a step: every problem, file by file, and what to do next are in `data/reports/<course>_pipeline.md`. Close the chat app first: only one program can open the local index at a time.
+
+The one command skips the blind hand labels of section 2. To measure classification accuracy for a new course, run section 1 and fill the label sheet before the first pipeline run writes the review file.
+
 ## Adding a course
 
-Add an entry to `data/courses.local.json`, then run the same commands with its code:
+Add an entry to `data/courses.local.json`, then run `scripts.pipeline run --course <code>` (or the separate commands above) with its code:
 
 ```json
 {"code": "XY101", "name": "Course name", "drive_folders": ["https://drive.google.com/drive/folders/..."]}
