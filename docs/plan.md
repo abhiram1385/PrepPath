@@ -14,7 +14,7 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 5 | Topics and PYQs | Done (approved 2026-12-03) |
 | 6 | Lessons | Done (approved 2026-12-03) |
 | 7 | Diagnosis, practice and planner | Done, approved on 2026-12-03. Short tasks moved whole to the next day: later |
-| 8 | Mock paper | Built, published and checked on the deployed app 2026-12-03; awaiting approval |
+| 8 | Mock paper | Done, approved on 2026-12-03. Two-account check (now with mock attempts) still open |
 | 9 | Complete and ship | Not started |
 
 ## Phase 8 plan (approved 2026-12-03)
