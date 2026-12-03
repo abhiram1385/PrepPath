@@ -23,7 +23,8 @@ TOPICS = [topic("rain", "Rain", 1, 0.2, "covered"),
           topic("wells", "Wells", 3, 0.1, "missing")]
 QUESTIONS = [{"course_code": "XY101", "question_id": "q1", "exam_type": "quiz", "year": "2025",
               "number": "2(b)", "marks": 7.0, "type": "numerical", "topic_ids": ["floods"],
-              "text": "Find the [peak](http://x) flow.", "solution": "Q = 12 m3/s",
+              "text": "Find the [peak](http://x) flow.\nOption one\nOption two",
+              "solution": "Q = 12 m3/s",
               "file_name": "Quiz.pdf", "page": 2}]
 
 
@@ -42,7 +43,8 @@ class TopicPageChecks:
         text = self.markdown(app)
         self.assertIn(r"About \*Floods\*", text)  # shown as written, not as Markdown
         self.assertIn("**Study first:** Rain", text)
-        self.assertIn(r"Find the \[peak\]\(http://x\) flow.", text)
+        self.assertIn(r"Find the \[peak\]\(http://x\) flow." "  \nOption one  \nOption two", text)
+        self.assertTrue(any("7 marks · numerical" in c.value for c in app.caption))
         self.assertNotIn("Q = 12", text)
         app.toggle(key="solution_floods_q1").set_value(True).run()
         self.assertIn("Q = 12 m3/s", self.markdown(app))

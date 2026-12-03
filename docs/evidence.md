@@ -184,9 +184,14 @@ None yet.
   - Midsem 2025: in the parsed text, the only mark left was "[8]". The printed paper shows bold mark lists "[8]", "[2+2+3+2+3]", "[4+(3+4)]" and "[10+4]", which the parser dropped. Gemini put the "[8]" on question 1 in one run and on question 2 in the next (as 1.6 marks each). The marks were then read from the printed pages (8 + 12 + 11 + 14 = 45, matching "Full Marks: 45") and written into the questions file with a note asking the owner to confirm them.
 - Mistakes found and fixed: Gemini's busy reply (error 503) stopped the first run on the third paper and lost the two finished papers. Each paper is now tried again after 20 and 60 seconds. The prompt now says how to share marks printed once for a group of parts.
 - Seen but not changed: the parsed text has "Runo!" for "Runoff" (a lost "ff" ligature), and it is copied into the question text as printed. Quiz II 2(a) and 2(b) both repeat their shared stem.
-- Owner's corrections: not yet done (0 of 39 reviewed, 20 with notes).
+- Owner's review (2026-12-03): the owner said all 39 questions are correct as split, including the midsem marks read from the printed paper, without editing the file; the assistant marked all 39 reviewed on that word. Published to Supabase: 39 questions, 95 marks.
+- Seen on the Topics page with the real questions, and fixed: answer options and table rows ran together into one paragraph (Markdown joins single line breaks), so each line of a question or solution is now its own line; "1 marks" now reads "1 mark". Still shown as in the paper: tables as rows of `|` characters, and "Runo!" / "E!ective" where the PDF's "ff" ligature was read as "!" (this also affects the chat's passages).
 
-## Phase 5: PYQ weights (2026-12-03, draft)
+## Phase 5: PYQ weights (2026-12-03)
+
+- Final, from the 39 reviewed questions: the same figures as the draft below (no question was changed), now in Supabase and on the Topics page with "from 4 papers".
+
+### Draft (before the review)
 
 - From the 39 unreviewed questions: 4 papers, 95 marks, none left out. Blend K = 4, so marks and the equal share count half each.
 - Highest: Hydrologic storage routing 9.5% (raw 14.2%, 13.5 marks, 4 questions, 3 papers), Precipitation data analysis 8.7% (raw 12.6%, 1 paper), Unit Hydrograph 7.6% (raw 10.5%, 1 paper). Lowest: the 4 topics with no questions, 2.4% each (the equal-share floor).
@@ -197,13 +202,13 @@ None yet.
 - The owner ran `supabase/migrations/0002_phase5.sql` and made a secret key of its own (`preppathlaptop`) for the laptop's `.env`. The first attempt did not create the tables: the paste had not reached the editor, and the editor still said "Success. No rows returned", which it also says for an empty query. The check below caught it.
 - Checked with the publishable key and no login: before the run, `topics` gave "table not found" while the Phase 4 tables gave "permission denied"; after it, `topics` and `questions` give "permission denied" for reading and for writing.
 - `scripts.topics publish --course CE361 --write`: 21 topics written, 0 questions (none reviewed yet), so every PYQ weight is the equal share 4.76% from 0 papers. Read back with the secret key: 21 rows in study order with prerequisites and coverage; the weights add up to 1 (0.9996 after rounding). A second run wrote the same rows and removed none.
-- Not yet checked on the real project: that a signed-in student can read the tables and cannot change them. `scripts.check_supabase run` now covers this and runs with the two test accounts (still open from Phase 4).
+- On the real project, a signed-in student reads the tables (the owner's login, deployed app, see "Phase 5: Topics page"); that they cannot change them is not yet checked. `scripts.check_supabase run` now covers this and runs with the two test accounts (still open from Phase 4).
 
 ## Phase 5: Topics page (2026-12-03)
 
 - Laptop preview (laptop mode, the published copy of CE 361): the page lists the 21 topics in study order with a 4.8% weight each and the note that no past-paper questions are reviewed yet; coverage line "Covered: 20 · Partly covered: 1 · Not covered: 0 · 0 past-paper questions". Opening "5. Transpiration" shows its description, "Study first: Evaporation and evapotranspiration", the weight from 0 of 0 papers and the partial-coverage explanation. No browser console errors.
 - Tests with invented data: the page in laptop mode and logged in, ordering by PYQ weight, Markdown in topic and question text shown as written, solutions hidden until switched on, and a database failure shown as an error. The store only reads these tables.
-- Not yet checked: the page on the deployed app with a real student login (after the next push).
+- Deployed app (2026-12-03, after commit fe50b3d): the owner logged in with their own IITK account and opened Topics. The page read the 21 CE 361 topics from Supabase through the student's own login: the same note, coverage line (20 / 1 / 0) and table as on the laptop. So a signed-in student can read `topics`; that students cannot change it is checked by `scripts.check_supabase run` with the two test accounts (still open).
 
 ## Phase 5: coverage (2026-12-03)
 

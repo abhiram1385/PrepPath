@@ -117,10 +117,19 @@ def details(topic: dict, names: dict, questions: list[dict]) -> None:
 
 
 def question(q: dict, topic_id: str) -> None:
-    marks = f"{q['marks']:g} marks" if q.get("marks") else "marks not given"
+    if q.get("marks"):
+        marks = f"{q['marks']:g} mark{'' if q['marks'] == 1 else 's'}"
+    else:
+        marks = "marks not given"
     st.caption(f"{EXAMS.get(q['exam_type'], q['exam_type'])} {plain(q['year'])}, "
                f"question {plain(q['number'])} · {marks} · {q['type']} · "
                f"{plain(q['file_name'])}, page {q['page']}")
-    st.markdown(plain(q["text"]))
+    st.markdown(lines(q["text"]))
     if q.get("solution") and st.toggle("Show the solution", key=f"solution_{topic_id}_{q['question_id']}"):
-        st.markdown(plain(q["solution"]))
+        st.markdown(lines(q["solution"]))
+
+
+def lines(text: str) -> str:
+    """Plain text that keeps its line breaks (answer options, solution steps):
+    Markdown would otherwise join single lines into one paragraph."""
+    return "  \n".join(plain(line) for line in text.strip().splitlines())
