@@ -181,7 +181,9 @@ def answer_widget(attempt_id: int, n: int, q: dict, saved):
                 st.session_state[box] = f"{saved[i - 1]:g}"
             label = (f"Part {i} ({part['marks']:g} marks): " + plain(part["text"])) if len(q["parts"]) > 1 \
                 else plain(part["text"]) or "Your answer"
-            typed = st.text_input(f"{label} — answer in {plain(part.get('unit') or 'no unit')}", key=box)
+            unit = part.get("unit")
+            typed = st.text_input(f"{label} — " + (f"answer in {plain(unit)}" if unit else "a number without a unit"),
+                                  key=box)
             try:
                 values.append(float(typed.replace(",", "").strip()) if typed.strip() else None)
             except ValueError:

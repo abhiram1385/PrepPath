@@ -41,7 +41,7 @@ PAPER = {
                  correct=[0]),
         question("nu1", "Part II", "numerical", 4, "floods", "A catchment of 2 km2 gets 10 mm.",
                  parts=[{"text": "Volume in m3", "answer": 20000, "unit": "m3", "marks": 2},
-                        {"text": "Depth in cm", "answer": 1, "unit": "cm", "marks": 2}]),
+                        {"text": "Runoff ratio", "answer": 1, "unit": "", "marks": 2}]),
         question("th1", "Part II", "theory", 1.5, "rain", "Explain why gauges differ.",
                  model_answer="Wind and splash.", marking_points=["wind", "splash"]),
     ],
@@ -97,6 +97,8 @@ class MockPageChecks:
         self.click(app, "Finish Part I and start Part II")
         self.assertIn("Time left for Part II: **1:00:00**", app.info[0].value)
         attempt_id = self.attempt()["id"]
+        self.assertIn("answer in m3", app.text_input(key=f"mock_{attempt_id}_nu1_1").label)
+        self.assertIn("a number without a unit", app.text_input(key=f"mock_{attempt_id}_nu1_2").label)
         app.text_input(key=f"mock_{attempt_id}_nu1_1").input("20000").run()
         app.text_input(key=f"mock_{attempt_id}_nu1_2").input("3").run()
         app.text_area(key=f"mock_{attempt_id}_th1").input("Wind blows rain past the gauge.").run()
@@ -119,7 +121,7 @@ class MockPageChecks:
         mastery = self.study_store().mastery("XY101")
         self.assertAlmostEqual(mastery["rain"], round(0.3 * 0.125, 4))
         self.assertAlmostEqual(mastery["floods"], round(0.3 * 2 / 7, 4))
-        self.assertIn("**Right answer:** 20000 m3; 1 cm", self.markdown(app))
+        self.assertIn("**Right answer:** 20000 m3; 1", self.markdown(app))
         self.click(app, "Back to the mock papers")
         self.assertTrue(any(b.label.startswith("See results of") and b.label.endswith("2.25 of 9")
                             for b in app.button))
