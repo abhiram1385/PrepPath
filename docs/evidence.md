@@ -257,6 +257,10 @@ None yet.
 - Added at the owner's request (2026-12-03): "Different hours today?" (today only, 0 for a day off; `0005_hours_today.sql`) and "Want to do more today?" (the next day's tasks with their buttons). Tested in laptop mode and logged in (556 tests pass); on the laptop's real data, 5 hours today gave 300 minutes of tasks today and the other days kept 3 hours. On the deployed app (0005 run, app rebooted, owner's account): with the usual 3 hours today had 180 minutes; saving 5 hours showed "Today: 5 hours, changed for today only (usually 3)" and 297 minutes of tasks (the rest stays free under the 15-minute minimum piece); saving 3.5 hours gave 204 of 210 minutes; "Want to do more today?" listed Fri 04 Dec's tasks. "Back to my usual 3 hours" removed the note and today went back to 180 minutes. The owner asked for short tasks to be moved whole to the next day later; not done.
 - The laptop's secret key cannot read the four study tables ("permission denied for table study_settings"): 0004 grants them only to signed-in students. So student study data can be read only by the student through the app and by the owner in the Supabase dashboard, not by laptop scripts.
 
+## Phase 7 approval (2026-12-03)
+
+- The owner approved Phase 7 on 2026-12-03 ("Approve Phase 7", chat), after the deployed checks above. The owner left the three understanding questions unanswered for now. Left for later at the owner's request: short tasks moved whole to the next day; the two-account check before students are invited.
+
 ## Phase 6 approval (2026-12-03)
 
 - The owner approved Phase 6 on 2026-12-03 ("Approve Phase 6", chat), after the deployed check and the faithfulness grades above. Shorter and simpler lesson versions are left for later.
