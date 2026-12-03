@@ -81,15 +81,26 @@ def monitoring(store) -> None:
     usage = store.admin_usage(config.ADMIN_DAYS)
     errors = store.admin_errors()
     asked = sum(int(r["messages"]) for r in usage)
+    answers = sum(int(r.get("answers") or 0) for r in usage)
+    calls = sum(int(r.get("model_calls") or 0) for r in usage)
     first, second, third = st.columns(3)
     first.metric("Accounts", accounts)
     second.metric(f"Questions asked ({config.ADMIN_DAYS} days)", asked)
     third.metric("Errors logged" + (f" (newest {config.ADMIN_ROWS})" if len(errors) >= config.ADMIN_ROWS else ""),
                  len(errors))
+    fourth, fifth, sixth = st.columns(3)
+    fourth.metric(f"Model calls ({config.ADMIN_DAYS} days)", calls)
+    fifth.metric("Average search time", seconds(average(usage, "avg_search_ms")))
+    sixth.metric("Average answer time", seconds(average(usage, "avg_answer_ms")))
     st.subheader("Questions asked per day")
     if usage:
-        st.table([{"Day": r["day"], "Students who asked": r["students"], "Questions": r["messages"]}
+        st.table([{"Day": r["day"], "Students who asked": r["students"], "Questions": r["messages"],
+                   "Answers": r.get("answers") or 0, "Model calls": r.get("model_calls") or 0,
+                   "Search": seconds(r.get("avg_search_ms")), "Answer": seconds(r.get("avg_answer_ms"))}
                   for r in usage])
+        st.caption("Search and Answer are average times per answer: finding the course passages, then "
+                   "writing the reply. Model calls are Gemini requests (a follow-up question makes two). "
+                   "Counted from the day migration 0008 was run.")
     else:
         st.caption(f"No questions in the last {config.ADMIN_DAYS} days.")
     st.subheader("Errors")
@@ -101,6 +112,17 @@ def monitoring(store) -> None:
     st.caption("Newest first. The log never holds a student's question.")
     st.table([{"When": local(e["created_at"]), "Kind": e["kind"], "Detail": e.get("detail", "")}
               for e in errors[:50]])
+
+
+def average(usage: list[dict], column: str) -> float | None:
+    """The average per answer over the days, weighted by each day's answers."""
+    pairs = [(int(r.get("answers") or 0), r.get(column)) for r in usage if r.get(column) is not None]
+    total = sum(n for n, _ in pairs)
+    return sum(n * float(ms) for n, ms in pairs) / total if total else None
+
+
+def seconds(ms) -> str:
+    return "—" if ms is None else f"{float(ms) / 1000:.1f} s"
 
 
 def content(store) -> None:

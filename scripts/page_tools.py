@@ -1,6 +1,8 @@
 """Parts shared by the laptop-only Streamlit pages (labelling, review, chunks)."""
 
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import streamlit as st
@@ -29,13 +31,21 @@ def open_buttons(drive_link: str, local_path: str | None) -> Path | None:
     if path and path.is_file():
         open_here.button(
             "Open the copy on this laptop",
-            on_click=os.startfile,  # Windows only, like the rest of this tool
+            on_click=open_file,
             args=(str(path),),
             width="stretch",
         )
         return path
     open_here.button("No copy on this laptop", disabled=True, width="stretch")
     return None
+
+
+def open_file(path: str) -> None:
+    """Opens a file in this computer's own program for it (Windows, macOS or Linux)."""
+    if sys.platform == "win32":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
 
 
 def first_page(path: str, modified: float) -> bytes | None:

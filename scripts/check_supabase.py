@@ -61,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
     return 1 if failed else 0
 
 
+ANSWER_TIMES = {"search_ms": 1, "answer_ms": 1, "model_calls": 0}  # a check answer: no model call
+
+
 def run_checks(make_client, users) -> list[Check]:
     checks = []
     visitor = make_client()
@@ -70,6 +73,8 @@ def run_checks(make_client, users) -> list[Check]:
                             not rows, error or f"{len(rows)} rows"))
     checks.append(_fails("a visitor cannot count a question",
                          lambda: visitor.rpc("use_message").execute()))
+    checks.append(_fails("a visitor cannot record an answer",
+                         lambda: visitor.rpc("record_answer", ANSWER_TIMES).execute()))
 
     probe = HOOK_PROBE.format(uuid.uuid4().hex[:8])
     checks.append(_fails(
@@ -89,6 +94,12 @@ def run_checks(make_client, users) -> list[Check]:
     usage = a.rpc("use_message").execute().data[0]
     checks.append(Check("a student can count a question", bool(usage["allowed"]),
                         f"{usage['used']} of {usage['cap']} today"))
+    try:  # Phase 9 monitoring: adds to student A's own row for today only
+        a.rpc("record_answer", ANSWER_TIMES).execute()
+        checks.append(Check("a student can record an answer's times", True))
+    except Exception as error:
+        checks.append(Check("a student can record an answer's times", False,
+                            f"{type(error).__name__}: run 0008_phase9_monitoring.sql"))
     a.table("reports").insert({"course_code": "CHECK", "question": "security check",
                                "reply": "security check"}).execute()
 

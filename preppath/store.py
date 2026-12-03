@@ -43,6 +43,8 @@ class Store(Protocol):
 
     def log_error(self, kind: str, detail: str) -> None: ...
 
+    def record_answer(self, search_ms: int, answer_ms: int, model_calls: int) -> None: ...
+
     def topics(self) -> list[dict]: ...
 
     def questions(self, course_code: str) -> list[dict]: ...
@@ -128,6 +130,17 @@ class SupabaseStore:
         row = {"kind": kind[:50] or "unknown", "detail": detail[: config.ERROR_DETAIL_MAX_CHARS]}
         try:
             self._client.table("errors").insert(row, returning=ReturnMethod.minimal).execute()
+        except Exception:
+            pass
+
+    def record_answer(self, search_ms: int, answer_ms: int, model_calls: int) -> None:
+        """Best effort, like log_error: adds one answer's model calls and times to
+        the student's day (Phase 9 monitoring). Never the question."""
+        params = {"search_ms": max(0, min(int(search_ms), config.MONITOR_MAX_MS)),
+                  "answer_ms": max(0, min(int(answer_ms), config.MONITOR_MAX_MS)),
+                  "model_calls": max(0, min(int(model_calls), config.MONITOR_MAX_CALLS))}
+        try:
+            self._client.rpc("record_answer", params).execute()
         except Exception:
             pass
 

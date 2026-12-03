@@ -266,6 +266,39 @@ class LoginTest(LoginTestCase):
         students = [m for m in app.session_state["messages"][COURSE] if m["role"] == "student"]
         self.assertEqual(len(students), 1)  # the second question was not asked
 
+    def test_each_answer_records_model_calls_and_times_never_the_question(self):
+        self.accounts.passwords[EMAIL] = PASSWORD
+        self.llm = FakeLLM("The phi index is a rainfall rate [1].")
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0}):
+            app = self.start()
+            self.log_in(app)
+            self.ask(app, "What is the phi index rainfall rate?")
+            self.ask(app, "And its unit?")  # a follow-up: the search query is rewritten first
+        (first_search, first_answer, first_calls), (_, _, second_calls) = self.store.answers
+        self.assertEqual((first_calls, second_calls), (1, 2))
+        self.assertTrue(all(isinstance(ms, int) and ms >= 0 for ms in (first_search, first_answer)))
+
+    def test_without_ai_an_answer_makes_no_model_call(self):
+        self.accounts.passwords[EMAIL] = PASSWORD
+        app = self.start()
+        self.log_in(app)
+        self.ask(app, "What is the diameter of a class A pan?")
+        self.assertEqual([calls for _, _, calls in self.store.answers], [0])
+
+    def test_two_replies_each_have_their_own_report_form(self):
+        # each reply's form was keyed by its last source number, so a second reply crashed the page
+        self.accounts.passwords[EMAIL] = PASSWORD
+        app = self.start()
+        self.log_in(app)
+        self.ask(app, "What is the diameter of a class A pan?")
+        self.ask(app, "What is the phi index?")
+        self.assertEqual(len([t for t in app.text_area if t.label.startswith("What is wrong")]), 2)
+        app.text_area[0].input("First reply is wrong")
+        next(b for b in app.button if b.label == "Send report" and "report_1" in str(b.form_id)).click().run()
+        self.ok(app)
+        self.assertEqual([(q, n) for _, q, _, _, n in self.store.reports],
+                         [("What is the diameter of a class A pan?", "First reply is wrong")])
+
     def test_report_a_reply(self):
         self.accounts.passwords[EMAIL] = PASSWORD
         app = self.start()

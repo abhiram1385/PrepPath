@@ -186,6 +186,24 @@ Close the chat app before uploading: only one program can open the local index a
 4. The test accounts for `scripts.check_supabase` must **not** be admins; the check now also confirms that a student cannot make themselves an admin, mark a report handled or read the totals.
 5. On the laptop, every review page is in one app: `python -m streamlit run scripts/admin_app.py` (files and labels, chunks, topics and PYQ tags, lessons, practice questions and hints, mock papers).
 
+## 13. Monitoring (Phase 9)
+
+1. **SQL Editor**: paste the whole of `supabase/migrations/0008_phase9_monitoring.sql` and run it **before** pushing the code. It adds four totals to each student's day in `usage` (answers, model calls, search time, answer time), a function that adds one answer to the caller's own day only, and a new `admin_usage()` that returns them to admins.
+2. After pushing and rebooting, **Admin → Monitoring** shows model calls (Gemini requests) for the last 14 days and the average search and answer times, overall and per day. Days before 0008 show their questions with no times.
+3. If the code is pushed before 0008 is run, nothing breaks: answers are not counted (the call fails quietly) and the monitoring table shows no times.
+4. `scripts.check_supabase` also checks that a visitor cannot record an answer and that a student can.
+
+## 14. Backup and restore (Phase 9)
+
+Supabase's free plan keeps no backups you can download; its documentation asks free projects to export their data themselves. `scripts.backup` does that with PostgreSQL's own tools. A backup is the data of every PrepPath table and the logins (`auth.users`, `auth.identities`); the tables themselves come from our migrations. It holds student data and password hashes, so it stays in `data/backups/` on the laptop and is never committed.
+
+1. **Tools.** Install PostgreSQL's command line tools (`pg_dump`, `psql`) from postgresql.org → Download → Windows (the installer). In the component list, keep only **Command Line Tools** if it offers the choice. Then `python -m scripts.backup tools` shows which ones it found; `pg_dump` must be the same major version as the Supabase database or newer.
+2. **Live connection string.** Supabase dashboard → **Connect** → **Session pooler** → copy the URI and put your database password in place of `[YOUR-PASSWORD]` (forgotten: Database settings → reset the database password). Add it to `.env` as `SUPABASE_DB_URL=...`. Never in the Streamlit secrets: the app never needs it, and a test fails if app code mentions it.
+3. **Back up:** `python -m scripts.backup run`. It prints the rows of each table and saves `data/backups/<time>/data.sql` and `manifest.json`.
+4. **Test a restore on a copy, never on the live project.** Create a second, empty free project (for example `preppath-restore-test`, same region). Put its Session pooler URI in `.env` as `SUPABASE_COPY_DB_URL=...`. Run `python -m scripts.backup restore --from data/backups/<time>` and type the copy's project ref when asked. It runs the migrations 0001 onwards, loads the data with triggers off (as Supabase's own restore guide does) and compares every table's rows with the backup. It refuses the live project.
+5. Afterwards, pause or delete the copy project in its settings, and remove `SUPABASE_COPY_DB_URL` from `.env`. Back up again before any risky change (a new migration, key rotation) and before inviting students.
+6. Restoring after a disaster: make a new project, run the restore into it as in step 4, set up the IITK-only hook, email and keys again (sections 1–3), and point the app's secrets at the new project.
+
 ## How the protection works
 
 - The app only ever holds the **publishable** key and the student's own login token (a test fails if app code mentions the secret key). The secret key stays in the laptop's `.env` for publishing topics. Every database call runs as that student, so row-level security decides what it can read or write.

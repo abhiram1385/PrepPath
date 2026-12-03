@@ -26,8 +26,13 @@ class AdminPageTest(LoginTestCase):
         self.store.error_rows = [{"created_at": "2026-12-03T10:00:00+00:00", "kind": "search", "detail": "ConnectionError"},
                                  {"created_at": "2026-12-03T09:00:00+00:00", "kind": "search", "detail": "Timeout"},
                                  {"created_at": "2026-12-03T08:00:00+00:00", "kind": "llm", "detail": "503"}]
-        self.store.usage_rows = [{"day": "2026-12-03", "students": 2, "messages": 9},
-                                 {"day": "2026-12-02", "students": 1, "messages": 4}]
+        self.store.usage_rows = [
+            {"day": "2026-12-03", "students": 2, "messages": 9, "answers": 8, "model_calls": 10,
+             "avg_search_ms": 400, "avg_answer_ms": 2000},
+            {"day": "2026-12-02", "students": 1, "messages": 4, "answers": 4, "model_calls": 4,
+             "avg_search_ms": 1000, "avg_answer_ms": 5000},
+            {"day": "2026-12-01", "students": 1, "messages": 2, "answers": 0, "model_calls": 0,
+             "avg_search_ms": None, "avg_answer_ms": None}]  # before 0008: questions counted, no times
         self.store.student_count = 5
 
     def opened(self, admin):
@@ -68,7 +73,11 @@ class AdminPageTest(LoginTestCase):
         app.radio(key="page").set_value(ADMIN).run()
         app.radio(key="admin_section").set_value(admin_page.MONITORING).run()
         self.ok(app)
-        self.assertEqual([m.value for m in app.metric], ["5", "13", "3"])
+        # averages weighted by answers: (8 x 0.4 + 4 x 1.0) / 12 = 0.6 s; (8 x 2 + 4 x 5) / 12 = 3.0 s
+        self.assertEqual([m.value for m in app.metric], ["5", "15", "3", "14", "0.6 s", "3.0 s"])
+        days = app.table[0].value
+        self.assertEqual(list(days["Model calls"]), [10, 4, 0])
+        self.assertEqual(list(days["Search"]), ["0.4 s", "1.0 s", "—"])
         kinds = app.table[1].value
         self.assertEqual(list(kinds["Kind"]), ["search", "llm"])
         self.assertEqual(list(kinds["Count"]), [2, 1])

@@ -10,6 +10,7 @@ errors are logged without the question text.
 
 import os
 import re
+import time
 from dataclasses import dataclass
 
 import streamlit as st
@@ -159,14 +160,31 @@ def _cached_search(_searcher, question, course_code, mode, limit):
     return _searcher.search(question, course_code, mode, limit=limit)
 
 
+class CountedLLM:
+    """The shared model, counting the calls one answer makes (for monitoring)."""
+
+    def __init__(self, llm):
+        self.llm, self.calls = llm, 0
+
+    def complete(self, *args, **kwargs):
+        self.calls += 1
+        return self.llm.complete(*args, **kwargs)
+
+    def stream(self, *args, **kwargs):
+        self.calls += 1
+        return self.llm.stream(*args, **kwargs)
+
+
 def ask(engine: Engine, code: str, messages: list, question: str, level: int | None,
         store=None) -> None:
-    chat = Chat(CachedSearch(engine.searcher), code, engine.llm)
+    llm = CountedLLM(engine.llm) if engine.llm is not None else None
+    chat = Chat(CachedSearch(engine.searcher), code, llm)
     history = [(m["role"], m["text"]) for m in messages]
     messages.append({"role": "student", "text": question, "label": HINT_LABELS.get(level)})
     with st.chat_message("user"):
         st.markdown(plain(question))
     with st.chat_message("assistant"):
+        started = time.perf_counter()
         try:
             with st.spinner("Searching your course material…"):
                 prepared = chat.prepare(question, history)
@@ -176,6 +194,7 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
             messages.append({"role": "assistant", "text": SEARCH_FAILED, "question": question,
                              "level": level, "reply": Reply(ERROR, SEARCH_FAILED, [])})
             return
+        searched = time.perf_counter()
         box, raw = st.empty(), ""
         try:
             for piece in chat.stream(prepared, level):
@@ -188,6 +207,9 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
             if store is not None:
                 store.log_error("llm", str(error))
         box.empty()
+        if store is not None:
+            store.record_answer(round((searched - started) * 1000), round((time.perf_counter() - searched) * 1000),
+                                llm.calls if llm else 0)
     messages.append({"role": "assistant", "text": reply.text, "reply": reply,
                      "question": question, "level": level})
 
@@ -215,8 +237,8 @@ def show(message: dict, last: bool, store=None, code: str = "", number: int = 0)
             st.markdown("**Sources**")
         elif reply.passages:
             st.markdown("**Closest pages**" if reply.kind == REFUSAL else "**Matching pages**")
-        for number, passage in enumerate(reply.passages, start=1):
-            st.markdown(f"\\[{number}\\] {source_line(passage)}")
+        for source, passage in enumerate(reply.passages, start=1):  # not `number`: that names the message
+            st.markdown(f"\\[{source}\\] {source_line(passage)}")
             if reply.kind == PAGES:
                 st.text(excerpt(passage.text))
         if reply.check_pages:

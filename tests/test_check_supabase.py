@@ -131,6 +131,7 @@ class CheckTest(unittest.TestCase):
         failed = {c.name for c in checks if not c.passed}
         for name in ("a visitor who is not logged in reads no reports",
                      "a visitor cannot count a question",
+                     "a visitor cannot record an answer",
                      "sign-up with a non-IITK address is refused by the hook",
                      "student B reads only their own reports",
                      "student B cannot add a report as student A",

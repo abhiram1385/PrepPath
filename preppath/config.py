@@ -172,6 +172,12 @@ REPORT_NOTE_MAX_CHARS = 1000
 ERROR_DETAIL_MAX_CHARS = 300  # error log entries never include the question text
 ADMIN_ROWS = 200  # Phase 9: newest reports and errors on the Admin page
 ADMIN_DAYS = 14  # days of daily totals on the Admin page
+# Monitoring (Phase 9): each answer adds its model calls and times to the
+# student's day. The same caps are in supabase/migrations/0008_phase9_monitoring.sql.
+MONITOR_MAX_MS = 600000  # longer times are counted as this (10 minutes)
+MONITOR_MAX_CALLS = 10  # model calls counted for one answer at most
+BACKUP_DIR = DATA_DIR / "backups"  # database backups (student data: never in Git)
+BACKUP_TIMEOUT_SECONDS = 1800  # one pg_dump or psql run
 
 # Topics and past papers (Phase 5).
 TOPICS_DIR = DATA_DIR / "topics"  # topic graphs, one JSON file per course (course material: not in Git)
@@ -274,6 +280,10 @@ REQUIRED_SETTINGS = {
     # Laptop only (scripts.topics publish): the secret key bypasses row-level
     # security. Never in the Streamlit secrets; the app never asks for it.
     "publish": ("SUPABASE_URL", "SUPABASE_SECRET_KEY"),
+    # Laptop only (scripts.backup): database connection strings with the database
+    # password. The copy is a second, empty project for testing restores.
+    "backup": ("SUPABASE_DB_URL",),
+    "restore": ("SUPABASE_DB_URL", "SUPABASE_COPY_DB_URL"),
 }
 
 

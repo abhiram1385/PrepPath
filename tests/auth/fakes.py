@@ -77,6 +77,9 @@ class FakeStore:
     def log_error(self, kind, detail):
         self.errors.append((kind, detail))
 
+    def record_answer(self, search_ms, answer_ms, model_calls):
+        self.__dict__.setdefault("answers", []).append((search_ms, answer_ms, model_calls))
+
     topic_rows: list = []  # set by a test; the course data every student reads
     question_rows: list = []
     lesson_rows: list = []

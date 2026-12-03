@@ -36,7 +36,7 @@ class FakeClient:
         return Query(self, self.data)
 
     def rpc(self, name, *args):
-        self.calls.append(("rpc", (name,), {}))
+        self.calls.append(("rpc", (name, *args), {}))
         return Query(self, self.data)
 
 
@@ -147,6 +147,43 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(SupabaseStore(FakeClient(rows)).admin_usage(), rows)
         with self.assertRaises(StoreError):
             SupabaseStore(FakeClient(fail=True)).admin_errors()
+
+
+class MonitoringTest(unittest.TestCase):
+    """0008: each answer adds its model calls and times to the student's own day."""
+
+    def setUp(self):
+        self.sql = (config.ROOT / "supabase" / "migrations" / "0008_phase9_monitoring.sql").read_text(
+            encoding="utf-8")
+
+    def test_record_answer_caps_the_numbers_and_never_fails_the_page(self):
+        client = FakeClient([])
+        SupabaseStore(client).record_answer(-5, 10**9, 99)
+        self.assertIn(("rpc", ("record_answer", {"search_ms": 0, "answer_ms": config.MONITOR_MAX_MS,
+                                                 "model_calls": config.MONITOR_MAX_CALLS}), {}), client.calls)
+        SupabaseStore(FakeClient(fail=True)).record_answer(1, 1, 1)  # no exception: best effort
+
+    def test_access(self):
+        body = self.sql.split("function public.record_answer")[1].split("$$;")[0]
+        self.assertIn("student uuid := auth.uid();", body)
+        self.assertIn("if student is null then", body)
+        self.assertIn("values (student, today,", body)  # only the caller's own row
+        self.assertIn("revoke execute on function public.record_answer(integer, integer, integer) from public, anon;",
+                      self.sql)
+        self.assertNotRegex(self.sql, r"grant [^;]* to anon")
+        self.assertNotRegex(self.sql, r"grant (insert|update|delete)[^;]*usage")  # still no direct writes
+        usage = self.sql.split("create function public.admin_usage")[1].split("$$;")[0]
+        self.assertIn("if not public.is_admin() then", usage)
+        self.assertLess(self.sql.index("drop function if exists public.admin_usage(integer);"),
+                        self.sql.index("create function public.admin_usage"))
+        self.assertEqual(self.sql.count("security definer"), 2)
+        self.assertEqual(self.sql.count("set search_path = ''"), 2)
+        self.assertNotIn("question", self.sql.split("-- ")[0] + body)  # never the question text
+
+    def test_limits_match_config(self):
+        self.assertIn(f"max_ms constant integer := {config.MONITOR_MAX_MS};", self.sql)
+        self.assertIn(f"max_calls constant integer := {config.MONITOR_MAX_CALLS};", self.sql)
+        self.assertEqual(self.sql.count(f"at time zone '{config.DAY_TIMEZONE}'"), 2)
 
 
 class AdminMigrationTest(unittest.TestCase):
