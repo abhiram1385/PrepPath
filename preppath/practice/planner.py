@@ -70,14 +70,19 @@ class Plan:
 
 
 def make_plan(topics: list[PlanTopic], mastery: dict[str, float], today: date, exam: date,
-              daily_hours: float, lessons_read: set[str] = frozenset(), first: str | None = None) -> Plan:
+              daily_hours: float, lessons_read: set[str] = frozenset(), first: str | None = None,
+              day_hours: dict[date, float] | None = None) -> Plan:
+    """`day_hours` changes the hours of single days (such as "today I have 4 hours",
+    or 0 for a day off); every other day has `daily_hours`."""
     days = (exam - today).days
     if days <= 0:
         return Plan([], [], 0, 0, "The exam date is today or has passed, so there is nothing to plan.")
     daily = int(round(daily_hours * 60))
     if daily <= 0:
         return Plan([], [], 0, 0, "Set at least some study time per day to get a plan.")
-    available = days * daily
+    changed = {d: int(round(max(h, 0.0) * 60)) for d, h in (day_hours or {}).items()}
+    capacity = [changed.get(today + timedelta(days=n), daily) for n in range(days)]
+    available = sum(capacity)
     by_id = {t.topic_id: t for t in topics}
     priority = {t.topic_id: t.weight * (1 - mastery.get(t.topic_id, 0.0)) for t in topics}
     need = {t.topic_id: _need(mastery.get(t.topic_id, 0.0)) for t in topics}
@@ -97,7 +102,7 @@ def make_plan(topics: list[PlanTopic], mastery: dict[str, float], today: date, e
             if learn:
                 tasks.append(Task(topic.topic_id, topic.name, LEARN, learn))
             tasks.append(Task(topic.topic_id, topic.name, PRACTICE, total - learn))
-        filled, unplaced = _fill(tasks, today, days, daily)
+        filled, unplaced = _fill(tasks, today, capacity, daily)
         if not unplaced or budget <= 0:
             break
         budget = max(budget - unplaced, 0)
@@ -174,9 +179,10 @@ def _urgency(topics: list[PlanTopic], priority: dict[str, float]) -> dict[str, f
     return {t.topic_id: value(t.topic_id, frozenset()) for t in topics}
 
 
-def _fill(tasks: list[Task], today: date, days: int, daily: int) -> tuple[list[Day], int]:
-    """The days with their tasks, and the minutes that did not fit."""
-    plan = [Day(today + timedelta(days=n)) for n in range(days)]
+def _fill(tasks: list[Task], today: date, capacity: list[int], daily: int) -> tuple[list[Day], int]:
+    """The days with their tasks, and the minutes that did not fit. capacity[n] is
+    the minutes of day n (the usual daily minutes unless that day was changed)."""
+    plan = [Day(today + timedelta(days=n)) for n in range(len(capacity))]
     smallest = min(config.PLAN_MIN_TASK_MINUTES, daily)
     index = unplaced = 0
     for task in tasks:
@@ -185,7 +191,10 @@ def _fill(tasks: list[Task], today: date, days: int, daily: int) -> tuple[list[D
             if index >= len(plan):
                 unplaced += left
                 break
-            room = daily - plan[index].minutes
+            room = capacity[index] - plan[index].minutes
+            if room <= 0:  # a full day, or a day off
+                index += 1
+                continue
             part = min(left, room)
             if 0 < left - part < smallest and left - smallest >= smallest:
                 part = left - smallest  # leave a piece worth doing for the next day

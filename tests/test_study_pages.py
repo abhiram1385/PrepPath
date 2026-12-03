@@ -79,6 +79,45 @@ class StudyPageChecks:
         self.assertEqual(app.title[0].value, "Learn")
         self.assertEqual(app.session_state["learn_topic"], "floods")
 
+    def planned(self, hours=1, days=10):
+        store = self.study_store()
+        store.save_study_settings("XY101", exam_date=study.today() + timedelta(days=days), daily_hours=hours)
+        store.save_study_settings("XY101", diagnostic_done=True)
+        return self.started(PLAN)
+
+    def hours_today(self, app, hours):
+        next(n for n in app.number_input if n.label == "Hours you can study today").set_value(hours)
+        self.click(app, "Save for today")
+
+    def test_different_hours_today_only(self):
+        app = self.planned(hours=1)
+        self.assertIn("**Practise:** Rain · 60 min", self.markdown(app))  # 1 hour a day
+        self.hours_today(app, 3)
+        text = self.markdown(app)
+        self.assertIn("**Practise:** Rain · 180 min", text)  # today only
+        self.assertIn("Today: 3 hours, changed for today only (usually 1).", [c.value for c in app.caption])
+        settings = self.study_store().study_settings("XY101")
+        self.assertEqual((settings["today_date"], settings["today_hours"]), (study.today().isoformat(), 3.0))
+        self.click(app, "Back to my usual 1 hours")
+        self.assertIn("**Practise:** Rain · 60 min", self.markdown(app))
+        self.hours_today(app, 0)
+        self.assertIn("A day off: nothing planned for today.", self.markdown(app))
+
+    def test_hours_changed_on_an_earlier_day_no_longer_count(self):
+        store = self.study_store()
+        store.save_study_settings("XY101", exam_date=study.today() + timedelta(days=10), daily_hours=1)
+        store.save_study_settings("XY101", diagnostic_done=True, today_date=study.today() - timedelta(days=1),
+                                  today_hours=0)
+        app = self.started(PLAN)
+        self.assertIn("**Practise:** Rain · 60 min", self.markdown(app))
+
+    def test_want_to_do_more_today(self):
+        app = self.planned(hours=1)
+        self.assertIn("Want to do more today?", [e.label for e in app.expander])
+        self.button(app, "more_0")  # the next day's first task: the rest of Rain's practice
+        self.assertEqual(app.title[0].value, "Practice")
+        self.assertEqual(app.selectbox(key="practice_topic").value, "rain")
+
     def test_skip_the_diagnostic(self):
         self.study_store().save_study_settings("XY101", exam_date=study.today() + timedelta(days=5), daily_hours=2)
         app = self.started(PLAN)

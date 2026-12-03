@@ -81,6 +81,20 @@ class PlanTest(unittest.TestCase):
                         self.assertNotIn("do not fit", plan.note)
                         self.assertTrue(all(d.minutes <= hours * 60 for d in plan.days))
 
+    def test_more_or_no_hours_on_a_single_day(self):
+        exam = date(2026, 12, 13)
+        usual = make_plan(TOPICS, {}, TODAY, exam, 1)
+        more = make_plan(TOPICS, {}, TODAY, exam, 1, day_hours={TODAY: 3})
+        self.assertEqual(usual.days[0].minutes, 60)
+        self.assertTrue(165 < more.days[0].minutes <= 180)  # a piece under 15 minutes is never split off
+        self.assertTrue(all(d.minutes <= 60 for d in more.days[1:]))  # other days keep their hours
+        self.assertEqual(more.minutes_available, usual.minutes_available + 120)
+        off = make_plan(TOPICS, {}, TODAY, exam, 1, day_hours={TODAY: 0})
+        self.assertNotEqual(off.days[0].day, TODAY)  # a day off has no tasks
+        self.assertEqual(off.minutes_available, usual.minutes_available - 60)
+        later = make_plan(TOPICS, {}, TODAY, exam, 1, day_hours={date(2026, 12, 5): 0})
+        self.assertNotIn(date(2026, 12, 5), [d.day for d in later.days])
+
     def test_no_plan_for_a_past_exam_or_no_time(self):
         self.assertIn("has passed", make_plan(TOPICS, {}, TODAY, TODAY, 3).note)
         self.assertIn("study time", make_plan(TOPICS, {}, TODAY, date(2026, 12, 9), 0).note)

@@ -152,7 +152,8 @@ Close the chat app before uploading: only one program can open the local index a
    This writes all of the course's question rows. `scripts.topics publish --write` writes only the past-paper rows (without hints), so run `scripts.practice publish --write` after it.
 4. `scripts.check_supabase run` now also checks that visitors cannot read the four study tables.
 5. After pushing, reboot the app (section 9, step 5). The app now opens on **Today's plan**; the chat is the **Ask** page.
-6. Before inviting students: the two-account check. Log in as two test accounts in two browsers; each sets a different exam date and answers a practice question. Each must see only their own plan and answers.
+6. **"Today I have X hours"**: paste and run `supabase/migrations/0005_hours_today.sql` (two columns on `study_settings`: `today_date`, `today_hours`). Run it **before** pushing the code that uses them, or saving today's hours fails.
+7. Before inviting students: the two-account check. Log in as two test accounts in two browsers; each sets a different exam date and answers a practice question. Each must see only their own plan and answers.
 
 ## How the protection works
 

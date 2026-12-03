@@ -98,8 +98,11 @@ def today(store, code: str, topics: list[dict], settings: dict) -> None:
     planned = [t for t in topics if t["topic_id"] in with_lesson | with_questions]
     skipped = [t["name"] for t in topics if t not in planned]
     no_learning = reads | {t["topic_id"] for t in planned if t["topic_id"] not in with_lesson}
-    plan = make_plan(study.plan_topics(planned), known, now, exam, float(settings["daily_hours"]), no_learning,
-                     first=focus if focus in names else None)
+    usual = float(settings["daily_hours"])
+    hours_today = settings.get("today_hours") if _date(settings, "today_date") == now else None
+    plan = make_plan(study.plan_topics(planned), known, now, exam, usual, no_learning,
+                     first=focus if focus in names else None,
+                     day_hours={now: float(hours_today)} if hours_today is not None else None)
 
     left, middle, right = st.columns(3)
     left.metric("Readiness", f"{rules.readiness(known, weights):.0%}",
@@ -120,20 +123,19 @@ def today(store, code: str, topics: list[dict], settings: dict) -> None:
                    + ", ".join(plain(n) for n in skipped) + ". Ask the chat about it.")
 
     st.subheader("Today")
+    hours_today_form(store, code, usual, hours_today)
     first = plan.days[0] if plan.days and plan.days[0].day == now else None
-    if first is None:
-        st.write("Nothing planned for today." if plan.days else "")
+    if first is None and plan.days:
+        st.write("A day off: nothing planned for today." if hours_today == 0 else "Nothing planned for today.")
     for n, task in enumerate(first.tasks if first else []):
-        cols = st.columns([4, 1])
-        if task.kind == LEARN:
-            cols[0].markdown(f"**Learn:** {plain(task.name)} · {task.minutes} min")
-            cols[1].button("Open lesson", key=f"task_{n}", on_click=study.go,
-                           args=(study.LEARN,), kwargs={"learn_topic": task.topic_id, "topics_course": code})
-        else:
-            cols[0].markdown(f"**Practise:** {plain(task.name)} · {task.minutes} min")
-            cols[1].button("Practise", key=f"task_{n}", on_click=study.go,
-                           args=(study.PRACTICE,), kwargs={"practice_topic": task.topic_id})
+        task_row(task, f"task_{n}", code)
     later = [d for d in plan.days if d.day != now]
+    if later:
+        with st.expander("Want to do more today?"):
+            st.caption(f"Next in your plan ({later[0].day:%a %d %b}). Your plan follows what you learn: "
+                       "a lesson marked as studied or practice answers change the coming days.")
+            for n, task in enumerate(later[0].tasks):
+                task_row(task, f"more_{n}", code)
     if later:
         with st.expander(f"Coming days ({len(later)})"):
             for day in later:
@@ -153,6 +155,35 @@ def today(store, code: str, topics: list[dict], settings: dict) -> None:
         if st.button("Take the diagnostic again"):
             store.save_study_settings(code, diagnostic_done=False, focus_topic="")
             st.rerun()
+
+
+def hours_today_form(store, code: str, usual: float, hours_today: float | None) -> None:
+    """Change the hours of today only (0 for a day off); other days keep the usual hours."""
+    if hours_today is not None:
+        st.caption(f"Today: {hours_today:g} hours, changed for today only (usually {usual:g}).")
+    with st.expander("Different hours today?"):
+        with st.form("hours_today", border=False):
+            hours = st.number_input("Hours you can study today", min_value=0.0, max_value=16.0, step=0.5,
+                                    value=float(hours_today if hours_today is not None else usual),
+                                    help="0 for a day off. Only today changes; the plan moves the rest on.")
+            if st.form_submit_button("Save for today"):
+                store.save_study_settings(code, today_date=study.today(), today_hours=hours)
+                st.rerun()
+        if hours_today is not None and st.button(f"Back to my usual {usual:g} hours"):
+            store.save_study_settings(code, today_date=None, today_hours=None)
+            st.rerun()
+
+
+def task_row(task, key: str, code: str) -> None:
+    cols = st.columns([4, 1])
+    if task.kind == LEARN:
+        cols[0].markdown(f"**Learn:** {plain(task.name)} · {task.minutes} min")
+        cols[1].button("Open lesson", key=key, on_click=study.go,
+                       args=(study.LEARN,), kwargs={"learn_topic": task.topic_id, "topics_course": code})
+    else:
+        cols[0].markdown(f"**Practise:** {plain(task.name)} · {task.minutes} min")
+        cols[1].button("Practise", key=key, on_click=study.go,
+                       args=(study.PRACTICE,), kwargs={"practice_topic": task.topic_id})
 
 
 def _date(settings: dict | None, name: str) -> date | None:

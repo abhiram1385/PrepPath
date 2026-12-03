@@ -131,16 +131,16 @@ class SupabaseStore:
 
     def save_study_settings(self, course_code: str, **fields) -> None:
         """Save the student's settings: exam_date (date or ISO text), daily_hours,
-        diagnostic_done, focus_topic. Fields left out keep their value.
+        diagnostic_done, focus_topic, and today_date with today_hours (the hours of
+        that one day; 0005_hours_today.sql). Fields left out keep their value.
 
         With the exam date and hours (the setup form) the row is inserted or changed
         (upsert). Other fields alone change the existing row (update): an upsert
         would be refused, because Postgres checks the new row's required columns
         (exam_date, daily_hours) before it finds the existing one. Without a row
         (no setup yet) such an update changes nothing; the plan needs setup anyway."""
-        row = {"course_code": course_code, **fields}
-        if hasattr(row.get("exam_date"), "isoformat"):
-            row["exam_date"] = row["exam_date"].isoformat()
+        row = {"course_code": course_code,
+               **{k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()}}
         if "exam_date" in row and "daily_hours" in row:
             self._run(lambda: self._client.table("study_settings")
                       .upsert(row, on_conflict="user_id,course_code", default_to_null=False,
