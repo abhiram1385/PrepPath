@@ -7,17 +7,21 @@ key. Laptop mode is for the laptop only (PREPPATH_NO_LOGIN=1).
 """
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 from preppath.files import replace_file
 from preppath.lessons.publish import PublishedLessons
+from preppath.mock.publish import PublishedMocks
 from preppath.practice.publish import PublishedQuestions
 from preppath.topics.publish import PublishedCopy
 
 
 class LaptopStore:
-    def __init__(self, topics_dir: Path, lessons_dir: Path, practice_dir: Path, study_file: Path):
+    def __init__(self, topics_dir: Path, lessons_dir: Path, practice_dir: Path, study_file: Path,
+                 mock_dir: Path | None = None):
         self._topics = PublishedCopy(topics_dir)
+        self._mocks = PublishedMocks(mock_dir) if mock_dir else None
         self._lessons = PublishedLessons(lessons_dir)
         self._questions = PublishedQuestions(practice_dir)
         self.study_file = Path(study_file)
@@ -76,8 +80,31 @@ class LaptopStore:
             reads.append(topic_id)
         self._write(data)
 
+    # mock papers, as published, and the local student's attempts
+    def mock_papers(self, course_code: str) -> list[dict]:
+        return self._mocks.papers(course_code) if self._mocks else []
+
+    def mock_attempts(self, course_code: str) -> list[dict]:
+        return [a for a in self._read()["mocks"] if a["course_code"] == course_code]
+
+    def start_mock(self, course_code: str, paper_id: str) -> dict:
+        data = self._read()
+        row = {"id": len(data["mocks"]) + 1, "course_code": course_code, "paper_id": paper_id,
+               "started_at": datetime.now(timezone.utc).isoformat(), "ended_early": [], "answers": {},
+               "marks": {}, "score": None, "max_score": None, "submitted_at": None}
+        data["mocks"].append(row)
+        self._write(data)
+        return dict(row)
+
+    def save_mock(self, attempt_id: int, **fields) -> None:
+        data = self._read()
+        for row in data["mocks"]:
+            if row["id"] == attempt_id:
+                row.update({k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()})
+        self._write(data)
+
     def _read(self) -> dict:
-        empty = {"settings": {}, "mastery": {}, "attempts": [], "reads": {}}
+        empty = {"settings": {}, "mastery": {}, "attempts": [], "reads": {}, "mocks": []}
         if not self.study_file.exists():
             return empty
         return {**empty, **json.loads(self.study_file.read_text(encoding="utf-8"))}

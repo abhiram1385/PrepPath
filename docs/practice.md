@@ -47,6 +47,7 @@ Failed checks become notes on the review page. First run on CE 361: 74 of 80 gen
 - **Learn.** The topics, lessons and past-paper questions (the Phase 5 and 6 page) with an "I've studied this lesson" button: the plan then gives that topic practice time only.
 - **Practice.** The topic's approved generated questions first, then its past-paper questions. Hint ladder: hint → next step → full solution (for past papers, the paper's answer). Multiple choice and numericals are marked by our code; past-paper answers are self-marked after the answer is shown (got it / partly / not yet), and those without an answer do not change mastery.
 - **Ask.** The doubt chat (Phase 3).
+- **Practice → A mock paper** (Phase 8): see [mock.md](mock.md).
 
 ## The rules (our own code, values in `config.py`)
 

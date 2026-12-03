@@ -1,5 +1,7 @@
 """Stand-ins for Supabase login and the database. Usernames are invented."""
 
+from datetime import datetime, timezone
+
 from preppath.auth.accounts import AuthError, MESSAGES, User
 from preppath.store import StoreError, Usage
 
@@ -123,3 +125,31 @@ class FakeStore:
 
     def mark_lesson_read(self, course_code, topic_id):
         self.reads.setdefault(course_code, set()).add(topic_id)
+
+    # Phase 8: published mock papers and one student's attempts
+    mock_rows: list = []  # set by a test
+    now = None  # the database clock for a new attempt (a test may set it); None = the real time
+
+    def mock_papers(self, course_code):
+        return [r for r in self.mock_rows if r["course_code"] == course_code]
+
+    def mock_attempts(self, course_code):
+        return [dict(a) for a in getattr(self, "mock_attempt_rows", []) if a["course_code"] == course_code]
+
+    def start_mock(self, course_code, paper_id):
+        rows = self.__dict__.setdefault("mock_attempt_rows", [])
+        started = self.now or datetime.now(timezone.utc)
+        row = {"id": len(rows) + 1, "course_code": course_code, "paper_id": paper_id,
+               "started_at": started.isoformat(), "ended_early": [], "answers": {}, "marks": {},
+               "score": None, "max_score": None, "submitted_at": None}
+        rows.append(row)
+        return dict(row)
+
+    def save_mock(self, attempt_id, **fields):
+        # like the database: the student may change only these columns (0006_phase8.sql)
+        allowed = {"ended_early", "answers", "marks", "score", "max_score", "submitted_at"}
+        if set(fields) - allowed:
+            raise StoreError("The PrepPath database could not be reached. Try again in a minute.")
+        for row in getattr(self, "mock_attempt_rows", []):
+            if row["id"] == attempt_id:
+                row.update({k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()})

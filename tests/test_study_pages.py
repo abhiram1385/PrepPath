@@ -205,7 +205,8 @@ class LaptopStudyTest(AppTestCase, StudyPageChecks):
         PublishedQuestions(config.PRACTICE_DIR).save("XY101", PRACTICE_ROWS)
 
     def study_store(self):
-        return LaptopStore(config.TOPICS_DIR, config.LESSONS_DIR, config.PRACTICE_DIR, config.LAPTOP_STUDY_FILE)
+        return LaptopStore(config.TOPICS_DIR, config.LESSONS_DIR, config.PRACTICE_DIR, config.LAPTOP_STUDY_FILE,
+                           config.MOCK_DIR)
 
     def started(self, page):
         return self.start(page)

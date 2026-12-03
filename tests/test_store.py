@@ -107,6 +107,53 @@ class StoreTest(unittest.TestCase):
         SupabaseStore(FakeClient(fail=True)).log_error("search", "x")  # never raises
 
 
+    def test_mock_papers_and_attempts(self):
+        from datetime import datetime, timezone
+        client = FakeClient([{"id": 7, "paper_id": "XY101-endsem-1", "started_at": "2026-12-03T09:00:00+00:00"}])
+        store = SupabaseStore(client)
+        self.assertEqual(store.mock_papers("XY101")[0]["paper_id"], "XY101-endsem-1")
+        self.assertEqual(store.mock_attempts("XY101")[0]["id"], 7)
+        self.assertEqual(store.start_mock("XY101", "XY101-endsem-1")["id"], 7)
+        store.save_mock(7, answers={"tf1": 0}, submitted_at=datetime(2026, 12, 3, 10, tzinfo=timezone.utc))
+        inserted = next(args[0] for name, args, _ in client.calls if name == "insert")
+        # the student names only the paper: the database sets user_id and the start time
+        self.assertEqual(inserted, {"course_code": "XY101", "paper_id": "XY101-endsem-1"})
+        updated = next(args[0] for name, args, _ in client.calls if name == "update")
+        self.assertEqual(updated, {"answers": {"tf1": 0}, "submitted_at": "2026-12-03T10:00:00+00:00"})
+        self.assertIn(("eq", ("id", 7), {}), client.calls)
+        with self.assertRaises(StoreError):
+            SupabaseStore(FakeClient([])).start_mock("XY101", "XY101-endsem-1")
+
+
+class MockMigrationTest(unittest.TestCase):
+    """0006: students read the papers; each changes only their own attempt, never its start time."""
+
+    def setUp(self):
+        self.sql = (config.ROOT / "supabase" / "migrations" / "0006_phase8.sql").read_text(encoding="utf-8")
+
+    def test_access(self):
+        for table in ("mock_papers", "mock_attempts"):
+            self.assertIn(f"alter table public.{table} enable row level security;", self.sql)
+        self.assertNotRegex(self.sql, r"grant [^;]* to anon")
+        self.assertIn("grant select on public.mock_papers to authenticated;", self.sql)
+        self.assertNotRegex(self.sql, r"grant (insert|update|delete)[^;]*mock_papers to authenticated")
+        self.assertIn("grant insert (course_code, paper_id) on public.mock_attempts to authenticated;", self.sql)
+        update = re.search(r"grant update \(([^)]*)\) on public.mock_attempts", self.sql).group(1)
+        self.assertNotIn("started_at", update)
+        self.assertNotIn("user_id", update)
+        self.assertNotRegex(self.sql, r"grant [^;]*mock_attempts[^;]* to service_role")  # laptop scripts never read them
+        self.assertEqual(self.sql.count("(select auth.uid()) = user_id"), 4)
+
+    def test_the_fake_store_allows_the_same_columns(self):
+        from tests.auth.fakes import FakeStore
+        update = re.search(r"grant update \(([^)]*)\) on public.mock_attempts", self.sql).group(1)
+        store = FakeStore()
+        attempt = store.start_mock("XY101", "p")
+        store.save_mock(attempt["id"], **{c.strip(): None for c in update.split(",")})
+        with self.assertRaises(StoreError):
+            store.save_mock(attempt["id"], started_at="2026-12-03T00:00:00+00:00")
+
+
 class MigrationTest(unittest.TestCase):
     """The database enforces some of config.py's values; they must agree."""
 

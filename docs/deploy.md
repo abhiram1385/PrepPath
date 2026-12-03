@@ -155,6 +155,20 @@ Close the chat app before uploading: only one program can open the local index a
 6. **"Today I have X hours"**: paste and run `supabase/migrations/0005_hours_today.sql` (two columns on `study_settings`: `today_date`, `today_hours`). Run it **before** pushing the code that uses them, or saving today's hours fails.
 7. Before inviting students: the two-account check. Log in as two test accounts in two browsers; each sets a different exam date and answers a practice question. Each must see only their own plan and answers.
 
+## 11. Mock papers (Phase 8)
+
+1. **SQL Editor**: paste the whole of `supabase/migrations/0006_phase8.sql` and run it **before** pushing the code. It adds `mock_papers` (read-only for students, written by the laptop's secret key) and `mock_attempts` (each student's own; the start time is set by the database and students cannot change it). Check in the **Table Editor** that both tables are listed.
+2. Review the papers on the laptop (`scripts/mock_app.py`, see [mock.md](mock.md)). Only papers whose every question is approved are written.
+3. Show what would be written, then write it:
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.mock publish --course CE361
+   .\.venv\Scripts\python.exe -m scripts.mock publish --course CE361 --write
+   ```
+
+4. After pushing, reboot the app (section 9, step 5). The mock papers are on **Practice → A mock paper**.
+5. `scripts.check_supabase run` now also checks that student B cannot read or change student A's mock attempt and that a student cannot move their own start time.
+
 ## How the protection works
 
 - The app only ever holds the **publishable** key and the student's own login token (a test fails if app code mentions the secret key). The secret key stays in the laptop's `.env` for publishing topics. Every database call runs as that student, so row-level security decides what it can read or write.

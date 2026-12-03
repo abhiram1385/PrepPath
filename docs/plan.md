@@ -14,8 +14,39 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 5 | Topics and PYQs | Done (approved 2026-12-03) |
 | 6 | Lessons | Done (approved 2026-12-03) |
 | 7 | Diagnosis, practice and planner | Done, approved on 2026-12-03. Short tasks moved whole to the next day: later |
-| 8 | Mock paper | Not started |
+| 8 | Mock paper | Built; 2 papers approved and published 2026-12-03; deployed check next |
 | 9 | Complete and ship | Not started |
+
+## Phase 8 plan (approved 2026-12-03)
+
+Owner's choices (2026-12-03): the mock endsem is one paper with two sections, Part I (20 marks, 60 min) then Part II (70 marks, 120 min); TRUE/FALSE in Part I has negative marking, as in the paper; first 1 mock midsem and 1 mock endsem.
+
+Goal: on the deployed app, a student takes a timed mock midsem or endsem that follows the real papers' marks, question types and time, gets it marked, sees results per topic with solutions and citations, and mastery and the plan update.
+
+What the reviewed past papers show (headers read from the parsed first pages):
+
+| Paper | Marks | Time | Questions | Topics |
+|---|---|---|---|---|
+| Midsem 2025 | 45 | 120 min | 8 objective ("tick the correct option(s)", can be more than one), 8 numerical parts, 1 theory | 8 early topics (unit hydrograph 15, precipitation data 12, S-curve 10 …) |
+| Endsem 2025, Part I | 20 | 60 min | 11 TRUE/FALSE (negative marking), 4 short numericals | later topics |
+| Endsem 2023, Part II | 70 (file holds 20) | 120 min | long numericals (10 marks, several parts) | routing, aquifers |
+| Quiz II 2025 | 10 | 40 min | 4 numericals | later topics |
+
+So each exam rests on 1 or 2 papers, and the endsem is pieced together from parts of two years: the app must warn about this.
+
+1. **Blueprint per exam (our code).** Total marks and time from the paper headers; sections by question type with their marks share and typical marks per question; topic marks within the exam's scope = observed share blended toward equal (as the PYQ weights), so a topic in scope with no past marks still gets a little. Scope: midsem = the topics its paper covers and those before them in study order, endsem = the rest (draft from the papers, the owner confirms on the review page). Too few papers (under `MOCK_MIN_PAPERS`, 3): a warning on the paper and in the results.
+2. **Mock questions (laptop, Gemini, once).** For each blueprint slot, a new question from the topic's citable passages (as the lessons and practice questions): objective (one or more correct options, or TRUE/FALSE), numerical with parts (each part: expression, answer, unit, marks) or short theory (model answer and marking points). Each cites its pages and has a hint and full solution. Not the past-paper questions themselves (students already see those in Practice).
+3. **Verified answerable and solvable (our checks plus an independent solve).** Our code: valid citations, numbers in the cited passages, the calculator recomputes every numerical part, marks add up to the slot. Then a second Gemini call solves the question from the passages without seeing the answer; our code compares (options, or numbers within `NUMERIC_TOLERANCE`). A disagreement or a failed check becomes a note for review. Generated text is never run as code.
+4. **Owner review page** (`scripts/mock_app.py`): the whole paper with its blueprint, each question with answer, our calculator's result, the independent solver's answer and the notes; approve, reject or redo per question; a paper is published only when all its questions are approved.
+5. **Mock paper screen** (inside Practice, as the spec says): choose a published paper, see marks, time and the few-papers warning, start. Timer from a start time saved in the database (a refresh or a lost connection does not reset it); answers saved as the student goes; at time end the paper is marked with what was saved.
+6. **Marking (our code).** Objective as the paper does it (all correct options needed; TRUE/FALSE with the paper's negative marking, if the owner wants it); numerical parts within tolerance, marks per part; theory self-marked against the model answer and labelled as such.
+7. **Results.** Total and per section, marks per topic against the topic's share, every question's solution with citations, time used. Each topic's mock score updates mastery once (new = 0.7 × old + 0.3 × score), so readiness and the plan change; Today's plan offers the weakest topics first.
+8. **Database (migration 0006).** `mock_papers` and their questions, read-only for students; `mock_attempts` (start time, answers, marks), each student only their own rows, granted only to signed-in students.
+9. Tests for every module (blueprint from the papers, the checks, marking with negative marks and parts, timer edges, results and the mastery update), the check and solver agreement rates, the owner's review, one mock on the deployed app, docs.
+
+About 2 Gemini calls per question (write, then solve): a midsem of about 15 questions is about 30 calls. No AI while students use it.
+
+Done when: on the live app a student can take a timed mock midsem and endsem built on the real papers' pattern, with the few-papers warning, get it marked, see results per topic, and see mastery and the plan update; students see only owner-approved papers.
 
 ## Phase 7 plan (approved 2026-12-03)
 

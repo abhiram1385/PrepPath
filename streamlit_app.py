@@ -26,7 +26,8 @@ def main() -> None:
         st.caption("Login is off (laptop mode, PREPPATH_NO_LOGIN=1).")
         from preppath.practice.laptop import LaptopStore  # what was last published, plus local study data
 
-        laptop = LaptopStore(config.TOPICS_DIR, config.LESSONS_DIR, config.PRACTICE_DIR, config.LAPTOP_STUDY_FILE)
+        laptop = LaptopStore(config.TOPICS_DIR, config.LESSONS_DIR, config.PRACTICE_DIR, config.LAPTOP_STUDY_FILE,
+                             config.MOCK_DIR)
         show(choose_page(), laptop, chat_store=None)
         return
     try:

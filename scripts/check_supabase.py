@@ -21,8 +21,9 @@ from dataclasses import dataclass
 from preppath import config
 
 TABLES = ("students", "usage", "reports", "errors", "topics", "questions", "lessons",
-          "study_settings", "mastery", "attempts", "lesson_reads")  # the last four: Phase 7, own rows only
-COURSE_TABLES = ("topics", "questions", "lessons")  # Phases 5 and 6: read-only for students
+          "study_settings", "mastery", "attempts", "lesson_reads",  # Phase 7, own rows only
+          "mock_papers", "mock_attempts")  # Phase 8
+COURSE_TABLES = ("topics", "questions", "lessons", "mock_papers")  # read-only for students
 HOOK_PROBE = "preppath-hook-check-{}@example.com"
 
 
@@ -130,6 +131,19 @@ def run_checks(make_client, users) -> list[Check]:
         checks.append(_fails(f"students cannot delete {table}",
                              lambda table=table: b.table(table).delete()
                              .neq("course_code", "").execute()))
+
+    # Phase 8: a mock attempt is the student's own, and its start time is the database's
+    attempt = a.table("mock_attempts").insert({"course_code": "CHECK", "paper_id": "check"}).execute().data[0]
+    rows, error = _select(b, "mock_attempts")
+    others = [r for r in rows if r.get("user_id") != user_b.id]
+    checks.append(Check("student B reads only their own mock_attempts", not others and not error,
+                        error or f"{len(others)} rows of others"))
+    changed = b.table("mock_attempts").update({"score": 99}).eq("id", attempt["id"]).execute().data
+    checks.append(Check("student B cannot change student A's mock attempt", not changed,
+                        f"{len(changed or [])} rows changed"))
+    checks.append(_fails("a student cannot move the start time of their own mock attempt",
+                         lambda: a.table("mock_attempts").update({"started_at": "2000-01-01T00:00:00+00:00"})
+                         .eq("id", attempt["id"]).execute()))
     for session in (a, b):
         session.auth.sign_out()
     return checks

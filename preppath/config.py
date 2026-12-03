@@ -244,6 +244,24 @@ TOPIC_MAX_MINUTES = 180
 LEARN_SHARE = 0.4
 PLAN_MIN_TASK_MINUTES = 15  # a task is never split into a piece shorter than this
 
+# --- Phase 8: mock papers ---
+MOCK_DIR = DATA_DIR / "mock"
+MOCK_EXAMS = ("midsem", "endsem")  # exams that get mock papers (the quiz does not)
+# Fewer past papers of an exam than this: the mock paper and its results warn
+# that its marks split rests on too little.
+MOCK_MIN_PAPERS = 3
+# A mock numerical worth at least this many marks is written with 2 parts, and
+# at least the second value with 3 parts (the papers' long numericals have parts).
+MOCK_PARTS_MARKS = (5, 8)
+MOCK_MAX_OUTPUT_TOKENS = 32768  # one topic's mock questions as JSON
+# Extra seconds after the time limit in which answers are still accepted, for a
+# slow connection; after that the paper is marked with the saved answers.
+MOCK_GRACE_SECONDS = 60
+MOCK_TIMER_SECONDS = 20  # how often the countdown on the paper refreshes
+# Laptop: seconds to wait before trying a Gemini call again after a busy reply (503)
+# or the free per-minute limit (429); then it stops.
+MOCK_RETRY_WAITS = (20, 60, 60, 120)
+
 # Environment variables that each feature needs.
 REQUIRED_SETTINGS = {
     "drive": ("GOOGLE_OAUTH_CLIENT_FILE",),

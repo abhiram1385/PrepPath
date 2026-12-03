@@ -1,7 +1,8 @@
 """The student's data in Supabase (Phase 4): profile, daily cap, reports, errors;
 the course data every signed-in student may read (Phases 5 to 7): topics,
 reviewed questions and approved lessons; and each student's own study data
-(Phase 7): settings, mastery, practice attempts and lessons read.
+(Phase 7): settings, mastery, practice attempts and lessons read; mock papers and
+the student's own mock attempts (Phase 8).
 
 Every call runs as the signed-in student with the publishable key, so the
 database's row-level security decides what each call may read or write (see
@@ -62,6 +63,14 @@ class Store(Protocol):
     def lessons_read(self, course_code: str) -> set[str]: ...
 
     def mark_lesson_read(self, course_code: str, topic_id: str) -> None: ...
+
+    def mock_papers(self, course_code: str) -> list[dict]: ...
+
+    def mock_attempts(self, course_code: str) -> list[dict]: ...
+
+    def start_mock(self, course_code: str, paper_id: str) -> dict: ...
+
+    def save_mock(self, attempt_id: int, **fields) -> None: ...
 
 
 UNAVAILABLE = "The PrepPath database could not be reached. Try again in a minute."
@@ -188,6 +197,34 @@ class SupabaseStore:
                   .upsert({"course_code": course_code, "topic_id": topic_id},
                           on_conflict="user_id,course_code,topic_id", ignore_duplicates=True,
                           returning=ReturnMethod.minimal).execute())
+
+    # --- Phase 8: mock papers (read-only) and the student's own attempts
+
+    def mock_papers(self, course_code: str) -> list[dict]:
+        response = self._run(lambda: self._client.table("mock_papers").select("*")
+                             .eq("course_code", course_code).order("paper_id").execute())
+        return response.data or []
+
+    def mock_attempts(self, course_code: str) -> list[dict]:
+        response = self._run(lambda: self._client.table("mock_attempts").select("*")
+                             .eq("course_code", course_code).order("started_at").execute())
+        return response.data or []
+
+    def start_mock(self, course_code: str, paper_id: str) -> dict:
+        """A new attempt; the database sets its start time (0006_phase8.sql)."""
+        response = self._run(lambda: self._client.table("mock_attempts")
+                             .insert({"course_code": course_code, "paper_id": paper_id}).execute())
+        rows = response.data or []
+        if not rows:
+            raise StoreError(UNAVAILABLE)
+        return rows[0]
+
+    def save_mock(self, attempt_id: int, **fields) -> None:
+        """Change the student's own attempt: ended_early, answers, marks, score,
+        max_score, submitted_at (the only columns a student may change)."""
+        changes = {k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()}
+        self._run(lambda: self._client.table("mock_attempts")
+                  .update(changes, returning=ReturnMethod.minimal).eq("id", attempt_id).execute())
 
     def _run(self, call):
         try:

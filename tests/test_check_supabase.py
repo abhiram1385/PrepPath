@@ -55,8 +55,8 @@ class Leaky:
         if query.action == "rpc":
             return [{"allowed": True, "used": 1, "cap": 30}]
         if query.action == "select":
-            return [{"user_id": "someone-else"}]
-        return [{"user_id": "someone-else"}]
+            return [{"user_id": "someone-else", "id": 1}]
+        return [{"user_id": "someone-else", "id": 1}]
 
 
 class Strict:
@@ -80,8 +80,10 @@ class Strict:
             return [{"topic_id": "rain"}]
         if query.table == "usage" and action != "select":
             raise Refused()
+        if query.table == "mock_attempts" and action == "update" and "started_at" in query.row:
+            raise Refused()  # no column grant (0006_phase8.sql)
         if action == "select":
-            return [{"user_id": me}]
+            return [{"user_id": me, "id": 1}]
         if action == "insert" and query.row.get("user_id", me) != me:
             raise Refused()
         if action == "update":
@@ -89,7 +91,7 @@ class Strict:
                 return []
             if query.row.get("username") and query.row["username"] != me.split("@")[0]:
                 raise Refused()
-        return [{"user_id": me}]
+        return [{"user_id": me, "id": 1}]
 
 
 def factory(db):
@@ -128,7 +130,11 @@ class CheckTest(unittest.TestCase):
                      "student B cannot add a report as student A",
                      "students cannot change their question count directly",
                      "students cannot add a topic", "students cannot change topics",
-                     "students cannot delete questions"):
+                     "students cannot delete questions",
+                     "student B reads only their own mock_attempts",
+                     "student B cannot change student A's mock attempt",
+                     "a student cannot move the start time of their own mock attempt",
+                     "students cannot change mock_papers"):
             self.assertIn(name, failed)
 
 

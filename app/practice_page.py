@@ -12,6 +12,8 @@ updates and the prerequisite trace.
   earlier topic it builds on, up to the earliest weak one, which the plan then
   puts first.
 
+A mock paper (Phase 8) is the other choice on this page: app/mock_page.py.
+
 All marking is our own code; no AI is used on this page.
 """
 
@@ -24,6 +26,7 @@ from preppath.store import StoreError
 
 EXAMS = {"midsem": "Midsem", "endsem": "Endsem", "quiz": "Quiz"}
 SELF = {"Got it": "got it", "Partly": "partly", "Not yet": "not yet"}
+TOPIC, MOCK = "A topic", "A mock paper"
 
 
 def main(store) -> None:
@@ -33,6 +36,12 @@ def main(store) -> None:
         return
     code, topics = chosen
     names = {t["topic_id"]: t["name"] for t in topics}
+    if st.radio("Practise", [TOPIC, MOCK], horizontal=True, key="practice_mode",
+                label_visibility="collapsed") == MOCK:
+        from app import mock_page  # imported here: it uses this page's helpers
+
+        mock_page.main(store, code, names)
+        return
     try:
         questions = store.questions(code)
         if trace(store, code, names, questions):

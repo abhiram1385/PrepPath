@@ -38,6 +38,7 @@ class AppTestCase(unittest.TestCase):
         self.patch(config, "TOPICS_DIR", Path(folder.name) / "topics")
         self.patch(config, "LESSONS_DIR", Path(folder.name) / "lessons")
         self.patch(config, "PRACTICE_DIR", Path(folder.name) / "practice")
+        self.patch(config, "MOCK_DIR", Path(folder.name) / "mock")
         self.patch(config, "LAPTOP_STUDY_FILE", Path(folder.name) / "laptop_study.json")
         self.client, embedder = make_index()
         self.addCleanup(self.client.close)
