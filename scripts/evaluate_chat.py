@@ -33,7 +33,7 @@ import sys
 from preppath import config
 from preppath.chat import baseline, evaluate, numericals, student_eval
 from preppath.chat.chat import Chat
-from preppath.chat.llm import load_llm
+from preppath.chat.llm import CountedLLM, load_llm
 from preppath.chat.search import RERANKED, Reranker, Searcher
 from preppath.index import compare, vector_index
 from preppath.index.embed import FastEmbedder
@@ -49,15 +49,17 @@ def main(argv: list[str] | None = None, searcher=None, llm=None) -> int:
     parser.add_argument("--course", required=True, help="course code, e.g. CE361")
     parser.add_argument("--again", action="store_true",
                         help="compare: ask both systems again instead of reusing the saved answers")
+    parser.add_argument("--agent", action="store_true",
+                        help="chats, numericals: agentic Ask (Phase 10), whatever AGENT_ENABLED says")
     args = parser.parse_args(argv)
     _utf8_console()
     try:
         if args.command == "compare":
             return _compare(args.course, args.again, searcher, llm)
         if args.command == "chats":
-            return _chats(args.course, args.label, searcher, llm)
+            return _chats(args.course, args.label, searcher, llm, args.agent)
         if args.command == "numericals":
-            return _numericals(args.course, args.label, searcher, llm)
+            return _numericals(args.course, args.label, searcher, llm, args.agent)
         return _run(args.course, searcher, llm)
     except (OSError, ValueError, RuntimeError) as error:  # includes bad question files
         print(f"Stopped: {error}", file=sys.stderr)
@@ -124,7 +126,7 @@ def _compare(course: str, again: bool, searcher, llm) -> int:
     return 0
 
 
-def _chats(course: str, label: str, searcher, llm) -> int:
+def _chats(course: str, label: str, searcher, llm, agent: bool = False) -> int:
     """Student-style conversations (preppath/chat/student_eval.py), saved under a label so
     runs before and after a change are reported side by side."""
     if load_courses(config.COURSES_FILE).get(course) is None:
@@ -153,7 +155,7 @@ def _chats(course: str, label: str, searcher, llm) -> int:
             searcher = Searcher(client, vector_index.collection_name(config.EMBEDDING_MODEL, config.SPARSE_MODEL),
                                 FastEmbedder(), Reranker())
         try:
-            chat = Chat(searcher, course, llm, RERANKED, **chat_extras(course))
+            chat = Chat(searcher, course, CountedLLM(llm), RERANKED, agent=agent, **chat_extras(course))
             print(f"Playing {len(chats)} conversations ({sum(map(len, chats))} turns)...")
             student_eval.play(chat, chats, saved=saved)
         finally:
@@ -171,12 +173,13 @@ def _chats(course: str, label: str, searcher, llm) -> int:
     report.write_text(student_eval.format_report(course, runs), encoding="utf-8")
     s = student_eval.summary(chats)
     print(f"{label}: helped {s['helped']} of {s['deserve']}, as expected {s['as_expected']} of {s['turns']}, "
-          f"follow-ups helped {s['follow_ups_helped']} of {s['follow_ups']}")
+          f"follow-ups helped {s['follow_ups_helped']} of {s['follow_ups']}, "
+          f"{s['calls']} Gemini calls and {s['seconds']} s per turn, tools used in {s['used_tools']} turns")
     print(f"Report: {report}")
     return 0
 
 
-def _numericals(course: str, label: str, searcher, llm) -> int:
+def _numericals(course: str, label: str, searcher, llm, agent: bool = False) -> int:
     """Phase 10: does Ask reach the right number? Saved under a label (before, after)."""
     if load_courses(config.COURSES_FILE).get(course) is None:
         print(f"Unknown course {course!r}.", file=sys.stderr)
@@ -200,7 +203,7 @@ def _numericals(course: str, label: str, searcher, llm) -> int:
                             FastEmbedder(), Reranker())
     counter = numericals.CountingLLM(llm)
     try:
-        chat = Chat(searcher, course, counter, RERANKED, **chat_extras(course))
+        chat = Chat(searcher, course, counter, RERANKED, agent=agent, **chat_extras(course))
         print(f"{len(questions)} numerical questions; answers so far are kept in {results.name}.")
         _, stopped = numericals.run(chat, counter, questions, results)
     finally:
@@ -223,12 +226,14 @@ def _numericals(course: str, label: str, searcher, llm) -> int:
 
 def chat_extras(course: str) -> dict:
     """Extra Chat arguments, as the app gives them: the course facts from the topics
-    and past-paper questions last published from this laptop."""
+    and past-paper questions last published from this laptop, and those rows for the
+    agent's past_papers tool."""
     from preppath.chat.facts import course_facts
     from preppath.topics.publish import PublishedCopy
 
     published = PublishedCopy(config.TOPICS_DIR)
-    return {"facts": course_facts(course, published.topics(), published.questions(course))}
+    topics, questions = published.topics(), published.questions(course)
+    return {"facts": course_facts(course, topics, questions), "topics": topics, "questions": questions}
 
 
 def _run(course: str, searcher, llm) -> int:

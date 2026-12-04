@@ -94,6 +94,39 @@ The baseline for agentic Ask (Phase 10, `docs/plan.md`): every approved generate
 - **What this means for Phase 10:** with the agent off, Ask already reaches the right number on all 89 practice numericals, in one call. These questions are single-step and made from the course's own worked pages, which the search finds; so this set cannot show the agent doing better, only doing no worse, and what it costs in calls and time.
 - Results: `data/eval/<course>_numericals_before.json`; reports: `data/reports/<course>_numericals.md`.
 
+## 7. Agentic Ask: before and after (Phase 10f, 2026-12-05)
+
+The same checks with the agent on (`--agent`; `AGENT_ENABLED` itself stays off): Gemini may search again, calculate and look up past papers, for at most 3 tool turns (`docs/plan.md`, Phase 10). Laptop index, `gemini-3.5-flash-lite`, the same day as section 6. Answers that came back "busy" were asked again (7 numericals).
+
+**Numericals** (section 6's questions; right by the published answers, then by the corrected answers):
+
+| Course | Run | Right (published key) | Right (corrected) | Final right | Gemini calls per answer | Seconds per answer (mean, median) | Used tools |
+|---|---|---|---|---|---|---|---|
+| CE 361 | agent off | 40 of 40 | 40 | 37 | 1.0 | 5.1, 3.6 | 0 |
+| CE 361 | agent on | 39 of 40 | 39 | 37 | 1.95 | 7.5, 7.0 | 35 |
+| CE 351 | agent off | 48 of 49 | 48 | 44 | 1.0 | 6.3, 4.2 | 0 |
+| CE 351 | agent on | 47 of 49 | **49** | 43 | 1.92 | 5.3, 4.5 | 39 |
+
+- **A third published answer is wrong.** `stresses-due-to-applied-loads-g3` (CE 351) says "a total load of Q = 200 kN" on a 6 m square: the 2V:1H method gives 200 / 11² = 1.65 kPa, which the agent answered. The published 59.5 kPa treats 200 as a pressure in kPa. With the agent off, Ask wrote the right formula and then multiplied by 36 to reach 59.5: right by the key, wrong by its own working. Counted against the corrected answers (also `mat-and-raft-foundations-g4`, 75 mm), the two runs tie: 88 of 89 each.
+- **The agent's one real miss:** `s-curve-hydrograph-g4` (CE 361), where the answer stopped at "multiply the ordinate by 2" without writing 40 m³/s, and used no tool. With the agent off the same question was right; one answer either way is within the model's run-to-run variation.
+- **Cost:** about twice the Gemini calls (1.9 against 1.0; most answers: one `calculate` turn, then the answer). Time per answer rose for CE 361 (median 3.6 s to 7.0 s) and hardly for CE 351 (4.2 s to 4.5 s).
+
+**Student-style conversations** (section 5's conversations; the agent-off row is section 5's "after" run, which did not record calls or time):
+
+| Course | Run | Helped | As expected | Follow-ups helped | Gemini calls per turn | Seconds per turn (median) | Turns that used tools |
+|---|---|---|---|---|---|---|---|
+| CE 361 | agent off | 21 of 21 | 23 of 23 | 10 of 10 | - | - | - |
+| CE 361 | agent on | 21 of 21 | 23 of 23 | 10 of 10 | 1.57 | 5.1 | 3 of 23 |
+| CE 351 | agent off | 17 of 17 | 18 of 18 | 7 of 7 | - | - | - |
+| CE 351 | agent on | 17 of 17 | 18 of 18 | 7 of 7 | 1.89 | 4.0 | 2 of 18 |
+
+- No drop. The agent searched again for a solved phi-index example, why a class A pan is painted white, the pan coefficient and how negative skin friction is reduced, and looked up the pile-foundation past papers for "how many marks came from pile foundations in past papers?". The other turns were answered at once, as before.
+- One CE 351 turn took 92 s and 6 calls (busy retries); the mean for CE 351 (16.3 s) comes mostly from it.
+
+**The owner's grades** of 6 answers that used tools (`data/eval/agent_grades.md`): to come.
+
+- Results: `data/eval/<course>_numericals_agent.json`, `data/eval/<course>_student_chats_agent.json`; reports: `data/reports/<course>_numericals.md`, `data/reports/<course>_student_chats.md`.
+
 ## Limits
 
 - **The questions were written by Claude**, from the same indexed pages the chat searches, and approved by the owner without reading each one. Questions written by students, in their own words, would be a harder and fairer test. Phase 9g did not measure this: two friends used the app informally and found it useful (owner's report, 2026-12-05), with no quiz or recorded questions.

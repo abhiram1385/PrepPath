@@ -17,10 +17,11 @@ the pages of the last reply when it was an answer or a general answer.
 """
 
 import json
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from preppath.chat.chat import ANSWER, ERROR, GENERAL, REFUSAL
+from preppath.chat.chat import ANSWER, ERROR, GENERAL, REFUSAL, WRITTEN
 from preppath.chat.facts import FACTS_PATH
 
 MATERIAL, FACTS, ANY_ANSWER, REFUSE = "material", "facts", "answer", "refuse"
@@ -36,6 +37,11 @@ class Turn:
     sources: list[str] = field(default_factory=list)
     from_facts: bool = False
     again: bool = False
+    # Measured since Phase 10 (0 in older runs): Gemini calls and seconds for this turn,
+    # and the tools agentic Ask used.
+    calls: int = 0
+    seconds: float = 0.0
+    steps: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -69,7 +75,8 @@ def load_chats(path: Path) -> list[list[Turn]]:
 
 def play(chat, chats: list[list[Turn]], say=print, sleep=None,
          saved: list[list[Turn]] | None = None) -> list[list[Turn]]:
-    """Ask every conversation in order; `chat` is a preppath.chat.chat.Chat. A busy or
+    """Ask every conversation in order; `chat` is a preppath.chat.chat.Chat (its model a
+    preppath.chat.llm.CountedLLM to count the calls). A busy or
     rate-limited model is asked again after a wait (baseline.with_retries).
     saved: an earlier run under the same label; its conversations with the same
     questions and no error are kept, so a run stopped by the free limit can go on."""
@@ -82,13 +89,20 @@ def play(chat, chats: list[list[Turn]], say=print, sleep=None,
             say(f"  {number}. kept from the earlier run")
             continue
         history, previous = [], []
+        model = getattr(chat, "llm", None)
         for turn in turns:
+            if hasattr(model, "calls"):
+                model.calls = 0
+            started = time.perf_counter()
             reply = with_retries(lambda: chat.reply(turn.question, history, previous=previous),
                                  say=say, **waits)
+            turn.seconds = round(time.perf_counter() - started, 2)
+            turn.calls = getattr(model, "calls", 0)
+            turn.steps = list(getattr(reply, "steps", []) or [])
             turn.kind, turn.text = reply.kind, reply.text
             turn.again = bool(getattr(reply, "again", False))
             cited = reply.passages if reply.kind == ANSWER else []
-            turn.sources = [p.source for p in cited if p.path != FACTS_PATH]
+            turn.sources = [p.source for p in cited if p.path not in WRITTEN]
             turn.from_facts = any(p.path == FACTS_PATH for p in cited)
             say(f"  {number}. {turn.kind:8} {'ok ' if turn.ok else 'NO '} {turn.question[:70]}")
             # As the Ask page: an error reply is left out and the thread goes on.
@@ -132,6 +146,10 @@ def summary(chats: list[list[Turn]]) -> dict:
         "errors": sum(t.kind == ERROR for t in turns),
         "follow_ups": sum(len(c) - 1 for c in chats),
         "follow_ups_helped": sum(t.helped for c in chats for t in c[1:] if t.expect != REFUSE),
+        # Calls and time were not recorded before Phase 10: None then.
+        "calls": round(sum(t.calls for t in turns) / len(turns), 2) if any(t.calls for t in turns) else None,
+        "seconds": round(sum(t.seconds for t in turns) / len(turns), 1) if any(t.seconds for t in turns) else None,
+        "used_tools": sum(bool(t.steps) for t in turns),
     }
 
 
@@ -144,14 +162,16 @@ def format_report(course: str, runs: dict[str, list[list[Turn]]]) -> str:
              "the turn's expectation (cited course pages, course facts, any answer, or a refusal "
              "for off-topic and misuse).", "",
              "| Run | Turns | Helped | As expected | From the material | General, labelled | Refused "
-             "| Follow-ups helped | Errors |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "| Follow-ups helped | Errors | Gemini calls per turn | Seconds per turn | Used tools |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for label, chats in runs.items():
         s = summary(chats)
         lines.append(
             f"| {label} | {s['turns']} | {s['helped']} of {s['deserve']} | {s['as_expected']} of {s['turns']} "
             f"| {s['from_material']} | {s['general']} | {s['refused']} "
-            f"| {s['follow_ups_helped']} of {s['follow_ups']} | {s['errors']} |")
+            f"| {s['follow_ups_helped']} of {s['follow_ups']} | {s['errors']} "
+            f"| {'-' if s['calls'] is None else s['calls']} | {'-' if s['seconds'] is None else s['seconds']} "
+            f"| {s['used_tools']} |")
     for label, chats in runs.items():
         lines += ["", f"## {label}", ""]
         for number, turns in enumerate(chats, start=1):
@@ -159,6 +179,7 @@ def format_report(course: str, runs: dict[str, list[list[Turn]]]) -> str:
                 mark = "ok" if t.ok else "**NO**"
                 where = "; ".join(t.sources[:3]) or ("course facts" if t.from_facts else "-")
                 text = " ".join(t.text.split())[:220].replace("|", "/")
+                steps = f" Steps: {' · '.join(t.steps)}." if t.steps else ""
                 lines.append(f"- {number}.{i + 1} [{t.expect} → {t.kind}, {mark}] {t.question} "
-                             f"— {text} ({where})")
+                             f"— {text} ({where}){steps}")
     return "\n".join(lines) + "\n"

@@ -73,6 +73,41 @@ class StudentEvalTest(unittest.TestCase):
         self.assertIn("[material → general, **NO**] el nino in more detail", report)
         self.assertIn("(course facts)", report)
 
+    def test_calls_time_and_tools_are_measured_and_past_papers_are_not_course_pages(self):
+        from preppath.chat.tools import PAST_PAPERS_PATH, PastPapersPassage
+
+        papers = PastPapersPassage("p", PAST_PAPERS_PATH, "PrepPath past papers", 0, "Infiltration", "q", "")
+
+        class Agent(StandInChat):
+            llm = type("Counted", (), {"calls": 0})()
+
+            def reply(self, question, history, previous=()):
+                self.llm.calls += 2
+                return Reply(ANSWER, "It came in 2024 [1].", [papers], steps=["Past papers: Infiltration"])
+
+        chats = [[student_eval.Turn("was infiltration asked before", "material")]]
+        student_eval.play(Agent(), chats, say=lambda *_: None)
+        turn = chats[0][0]
+        self.assertEqual((turn.calls, turn.steps, turn.sources), (2, ["Past papers: Infiltration"], []))
+        self.assertFalse(turn.ok)  # past papers alone are not the course material
+        self.assertGreaterEqual(turn.seconds, 0)
+        s = student_eval.summary(chats)
+        self.assertEqual((s["calls"], s["used_tools"]), (2.0, 1))
+        report = student_eval.format_report("XY101", {"agent": chats})
+        self.assertIn("| 2.0 |", report)
+        self.assertIn("Steps: Past papers: Infiltration.", report)
+
+    def test_older_runs_load_without_calls_or_steps(self):
+        folder = Path(tempfile.mkdtemp())
+        (folder / "old.json").write_text(json.dumps([[{"question": "q", "expect": "material", "kind": "answer",
+                                                         "text": "t", "sources": ["a.pdf, page 1"]}]]),
+                                         encoding="utf-8")
+        old = student_eval.load_results(folder / "old.json")
+        self.assertEqual((old[0][0].calls, old[0][0].steps), (0, []))
+        s = student_eval.summary(old)
+        self.assertEqual((s["calls"], s["seconds"]), (None, None))
+        self.assertIn("| 0 | - | - | 0 |", student_eval.format_report("XY101", {"after": old}))
+
     def test_an_error_reply_does_not_break_the_thread(self):
         chats, _ = self.chats()
 

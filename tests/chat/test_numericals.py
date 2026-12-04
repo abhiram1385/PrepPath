@@ -187,6 +187,23 @@ class CommandTest(unittest.TestCase):
         report = (self.data / "reports" / f"{COURSE}_numericals.md").read_text(encoding="utf-8")
         self.assertIn("| before | 1 of 1 | 1 (100%) |", report)
 
+    def test_the_agent_switch_reaches_the_chat(self):
+        from tests.chat.fakes import FakeAgentLLM
+        practice = self.data / "practice"
+        practice.mkdir()
+        (practice / f"{COURSE}_published.json").write_text(json.dumps([
+            {"question_id": "q1", "source": "generated", "type": "numerical", "topic_ids": ["t"],
+             "text": "Class A pan diameter in mm?", "answer": 1220, "unit": "mm"}]), encoding="utf-8")
+        model = FakeAgentLLM([[("calculate", {"expression": "1000 + 220"})], "It is 1220 mm [1]."])
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = evaluate_chat.main(["numericals", "--course", COURSE, "--label", "agent", "--agent"],
+                                      searcher=self.searcher, llm=model)
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("agent: right 1 of 1", out.getvalue())
+        row = n.load_results(self.data / "eval" / f"{COURSE}_numericals_agent.json")["q1"]
+        self.assertEqual((row["calls"], row["steps"]), (2, ["Calculated: 1000 + 220 = 1220"]))
+
     def test_no_questions_or_unknown_course(self):
         self.assertEqual(self.numericals()[0], 1)
         self.assertEqual(self.numericals(course="NOPE1")[0], 1)
