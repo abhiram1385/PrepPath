@@ -454,6 +454,66 @@ class LoginTest(LoginTestCase):
         self.assertEqual(len(app.chat_input), 0)
 
 
+class AgentPageTest(AppTestCase):
+    """Agentic Ask on the page (Phase 10e), with a scripted tool-calling model."""
+
+    def publish(self):
+        config.TOPICS_DIR.mkdir(parents=True)
+        (config.TOPICS_DIR / f"{COURSE}_published.json").write_text(json.dumps({
+            "topics": [{"course_code": COURSE, "topic_id": "t1", "name": "Infiltration", "unit": "Losses",
+                        "pyq_weight": 0.7, "study_order": 1}],
+            "questions": [{"course_code": COURSE, "question_id": "midsem-2024-q-1", "source": "pyq",
+                           "exam_type": "midsem", "year": 2024, "number": "1", "marks": 5, "topic_ids": ["t1"],
+                           "text": "Find the phi index of a storm."}],
+        }), encoding="utf-8")
+
+    def test_steps_are_shown_under_the_answer_and_kept_in_the_saved_chat(self):
+        from preppath.chat import tools
+        from tests.chat.fakes import FakeAgentLLM
+
+        self.publish()
+        self.patch(config, "AGENT_ENABLED", True)
+        self.llm = FakeAgentLLM([[(tools.PAST_PAPERS, {"topic": "Infiltration"}),
+                                  (tools.CALCULATE, {"expression": "(20 + 1) / 4"})],
+                                 "It came in midsem 2024 [7]; T is 5.25 years [1]."])
+        app = self.start()
+        self.ask(app, "Was the phi index asked in past papers?")
+        steps = [c.value for c in app.caption if c.value.startswith("Steps: ")]
+        # escaped, so Markdown shows it as typed: (20 + 1) / 4 = 5.25
+        self.assertEqual(steps, ["Steps: Past papers: Infiltration · Calculated: \(20 \+ 1\) / 4 = 5.25"])
+        text = self.markdown(app)
+        self.assertIn("PrepPath past papers: Infiltration", text)
+        session = self.llm.sessions[0]
+        self.assertIn("Find the phi index of a storm.", session.responses[0][0][1]["passages"][0]["text"])
+        saved = json.loads(config.LAPTOP_STUDY_FILE.read_text(encoding="utf-8"))["chats"]
+        self.assertEqual(saved[0]["messages"][1]["steps"],
+                         ["Past papers: Infiltration", "Calculated: (20 + 1) / 4 = 5.25"])
+
+    def test_off_no_steps_and_no_topics_read_for_tools(self):
+        from tests.chat.fakes import FakeAgentLLM
+
+        self.publish()
+        self.llm = FakeAgentLLM(["never"], answer="The phi index is a rainfall rate [1].")
+        app = self.start()
+        self.ask(app, "What is the phi index rainfall rate?")
+        self.assertEqual(self.llm.sessions, [])
+        self.assertFalse([c.value for c in app.caption if c.value.startswith("Steps: ")])
+        self.assertNotIn("course_rows", app.session_state)
+
+    def test_an_error_after_a_tool_keeps_the_steps(self):
+        from preppath.chat import tools
+        from preppath.chat.llm import LLMError
+        from tests.chat.fakes import FakeAgentLLM
+
+        self.patch(config, "AGENT_ENABLED", True)
+        self.llm = FakeAgentLLM([[(tools.CALCULATE, {"expression": "2 * 3"})], LLMError("The AI service is busy.")])
+        app = self.start()
+        self.ask(app, "What is the phi index rainfall rate?")
+        self.assertIn("The AI service is busy.", [e.value for e in app.error])
+        reply = app.session_state["messages"][COURSE][-1]["reply"]
+        self.assertEqual(reply.steps, ["Calculated: 2 * 3 = 6"])
+
+
 class SavedChatsTest(AppTestCase):
     """Saved Ask chats in the side panel (laptop mode: the local study file)."""
 

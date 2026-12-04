@@ -102,7 +102,8 @@ def main(store=None, course_data=None, history=None) -> None:
     if question and question.strip():
         pending = (question.strip(), 1 if hint_mode else None)
     if pending and allowed(store):
-        ask(engine, code, messages, *pending, store=store, facts=facts_for(course_data, code, store))
+        ask(engine, code, messages, *pending, store=store, facts=facts_for(course_data, code, store),
+            rows=course_rows(course_data, code, store))
         save_chat(history, code, messages, store)
         st.rerun()
 
@@ -217,6 +218,23 @@ def facts_for(course_data, code: str, store=None):
     return kept[code]
 
 
+def course_rows(course_data, code: str, store=None) -> tuple[list, list]:
+    """(published topics, past-paper questions) for the agent's past_papers tool, read
+    once per course in this session, and only when the agent is on. A failure only
+    leaves the tool out."""
+    if course_data is None or not config.AGENT_ENABLED:
+        return [], []
+    kept = st.session_state.setdefault("course_rows", {})
+    if code not in kept:
+        try:
+            kept[code] = (list(course_data.topics() or []), list(course_data.questions(code) or []))
+        except Exception as error:  # the database or the published files
+            if store is not None:
+                store.log_error("course_rows", type(error).__name__)
+            return [], []
+    return kept[code]
+
+
 def allowed(store) -> bool:
     """Counts the question against today's cap. The database decides."""
     if store is None:
@@ -291,9 +309,10 @@ def _cached_search(_searcher, question, course_code, mode, limit):
 
 
 def ask(engine: Engine, code: str, messages: list, question: str, level: int | None,
-        store=None, facts=None) -> None:
+        store=None, facts=None, rows=((), ())) -> None:
+    """rows: the published topics and past-paper questions, for the agent's tools."""
     llm = CountedLLM(engine.llm) if engine.llm is not None else None
-    chat = Chat(CachedSearch(engine.searcher), code, llm, facts=facts)
+    chat = Chat(CachedSearch(engine.searcher), code, llm, facts=facts, topics=rows[0], questions=rows[1])
     # Error replies ("the AI service is busy") are left out, so the thread goes on
     # from the last real answer.
     kept = [m for m in messages if not (m["role"] == "assistant" and m["reply"].kind == ERROR)]
@@ -319,6 +338,8 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
             return
         searched = time.perf_counter()
         box, raw = st.empty(), ""
+        if chat.uses_tools():
+            box.caption(WORKING)  # replaced by the answer as it arrives
         try:
             for piece in chat.stream(prepared, level):
                 raw += piece
@@ -326,7 +347,7 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
             reply = chat.finish(prepared, raw)
         except LLMError as error:
             reply = Reply(ERROR, str(error), prepared.passages, prepared.search_query,
-                          prepared.support)
+                          prepared.support, steps=list(prepared.steps))
             if store is not None:
                 store.log_error("llm", str(error))
         box.empty()
@@ -338,6 +359,13 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
 
 
 SEARCH_FAILED = "Searching the course material failed. Try again in a minute."
+WORKING = "Working it out: searching, calculating or looking up past papers…"
+
+
+def steps_line(reply) -> str:
+    """The tools used for an answer, one line (agentic Ask); empty if none."""
+    steps = getattr(reply, "steps", None) or []  # replies kept from before Phase 10 lack it
+    return "Steps: " + " · ".join(plain(step) for step in steps) if steps else ""
 
 
 def show(message: dict, last: bool, store=None, code: str = "", number: int = 0) -> None:
@@ -358,6 +386,8 @@ def show(message: dict, last: bool, store=None, code: str = "", number: int = 0)
             if reply.kind == GENERAL:
                 st.warning(GENERAL_NOTE)
             st.markdown(keep_lines(plain(reply.text)))
+        if steps_line(reply):
+            st.caption(steps_line(reply))
         if reply.kind == ANSWER and getattr(reply, "again", False):  # replies kept from before an update lack it
             st.caption("Explained again from the same pages as the answer above.")
         if reply.kind == ANSWER:

@@ -43,6 +43,28 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual([p.source for p in first["reply"].check_pages], ["L15.pdf, page 2"])
         self.assertEqual((second["reply"].kind, second["reply"].again, second["level"]), (GENERAL, True, 1))
 
+    def test_tool_steps_and_prepath_passages_come_back_as_they_were(self):
+        from preppath.chat.facts import FACTS_PATH, FactsPassage
+        from preppath.chat.tools import PAST_PAPERS_PATH, PastPapersPassage
+
+        facts = FactsPassage("facts-CE361", FACTS_PATH, "PrepPath course facts", 0, "Course facts", "facts", "")
+        papers = PastPapersPassage("past-papers-CE361-t", PAST_PAPERS_PATH, "PrepPath past papers", 0,
+                                   "Return period", "questions", "")
+        reply = Reply(ANSWER, "It came in 2023 [2] [1].", [facts, papers],
+                      steps=["Past papers: Return period", "Calculated: 1 - 0.96^10 = 0.335167"])
+        saved = json.loads(json.dumps(history.to_saved(
+            [{"role": "student", "text": "q", "label": None},
+             {"role": "assistant", "text": reply.text, "reply": reply, "question": "q", "level": None}])))
+        back = history.from_saved(saved)[1]["reply"]
+        self.assertEqual(back.steps, ["Past papers: Return period", "Calculated: 1 - 0.96^10 = 0.335167"])
+        self.assertEqual([p.source for p in back.passages],
+                         ["PrepPath course facts (topics and past-paper marks)", "PrepPath past papers: Return period"])
+        self.assertEqual([p.link for p in back.passages], ["", ""])
+        saved[1]["steps"] = ["ok", 5, None]  # an odd saved value is skipped
+        self.assertEqual(history.from_saved(saved)[1]["reply"].steps, ["ok"])
+        del saved[1]["steps"]  # saved before Phase 10
+        self.assertEqual(history.from_saved(saved)[1]["reply"].steps, [])
+
     def test_only_the_last_reply_keeps_its_pages_text(self):
         saved = history.to_saved(chat())
         self.assertEqual(saved[1]["passages"][0]["text"], "")  # where the page is, enough for the source

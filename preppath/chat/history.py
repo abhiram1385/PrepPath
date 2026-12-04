@@ -2,7 +2,8 @@
 
 A message on the Ask page is a dict: a student's question ({"role": "student", "text",
 "label"}) or a reply ({"role": "assistant", "text", "reply": Reply, "question",
-"level", "reported"}). Saved, a reply keeps its kind, text, sources and suggestions.
+"level", "reported"}). Saved, a reply keeps its kind, text, sources, suggestions and
+the tools it used (agentic Ask's steps).
 Only the last reply keeps its pages' text, which a follow-up question needs; older
 replies keep where their pages are (file, page, Drive ID), enough to list the sources,
 so a saved chat stays small.
@@ -13,7 +14,13 @@ so a chat saved by an older version of PrepPath still opens.
 
 from preppath import config
 from preppath.chat.chat import ERROR, Reply
+from preppath.chat.facts import FACTS_PATH, FactsPassage
 from preppath.chat.search import Passage
+from preppath.chat.tools import PAST_PAPERS_PATH, PastPapersPassage
+
+# Passages PrepPath wrote itself come back as their own kind, so they are named as
+# before ("PrepPath course facts", "PrepPath past papers: …") with no Drive link.
+WRITTEN = {FACTS_PATH: FactsPassage, PAST_PAPERS_PATH: PastPapersPassage}
 
 PASSAGE_FIELDS = ("chunk_id", "path", "name", "page", "heading", "drive_id", "quality")
 
@@ -51,6 +58,7 @@ def from_saved(rows) -> list[dict]:
             check_pages=_passages(row.get("check_pages")),
             again=row.get("again") is True,
             follow_ups=[q for q in row.get("follow_ups") or [] if isinstance(q, str)],
+            steps=[step for step in row.get("steps") or [] if isinstance(step, str)],
         )
         level = row.get("level")
         messages.append({"role": "assistant", "text": text, "reply": reply,
@@ -68,7 +76,7 @@ def _saved(message: dict, with_text: bool) -> dict:
         "role": "assistant", "text": reply.text, "kind": reply.kind,
         "question": message.get("question", ""), "level": message.get("level"),
         "reported": bool(message.get("reported")), "search_query": reply.search_query,
-        "again": reply.again, "follow_ups": list(reply.follow_ups),
+        "again": reply.again, "follow_ups": list(reply.follow_ups), "steps": list(reply.steps),
         "passages": [_passage(p, with_text) for p in reply.passages],
         "check_pages": [_passage(p, False) for p in reply.check_pages],
     }
@@ -86,7 +94,8 @@ def _passages(rows) -> list[Passage]:
         if not isinstance(row, dict):
             continue
         page = row.get("page")
-        passages.append(Passage(
+        kind = WRITTEN.get(_text(row.get("path")), Passage)
+        passages.append(kind(
             chunk_id=_text(row.get("chunk_id")), path=_text(row.get("path")),
             name=_text(row.get("name")), page=page if isinstance(page, int) else 0,
             heading=_text(row.get("heading")), text=_text(row.get("text")),
