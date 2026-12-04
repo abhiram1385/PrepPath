@@ -55,7 +55,7 @@ What PrepPath does not do, or does only partly, as of 2026-12-04. Each guide has
 - **Attempt limits live in the app's memory:** 5 wrong passwords or codes in 15 minutes, 3 code emails an hour. They reset when the app restarts.
 - **One laptop holds everything else:** the local index, the reviews, the transcripts and the backups are in `data/`, which is never committed. Back up the laptop's `data/` folder separately.
 - **The local index opens in one program at a time.** Close the chat or admin app before indexing or evaluating.
-- **Before students are invited (open, 9g):** rotate the keys, and run the two-account check that one student cannot see another's data.
+- **Before students are invited (open, 9g):** rotate the keys. (The two-account check passed on 2026-12-04: 49 of 49 database checks and the manual two-browser check.)
 
 ## Permissions
 

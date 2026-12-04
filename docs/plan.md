@@ -10,11 +10,11 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 1 | Drive ingestion for CE 361 | Done, approved on 2026-12-02. Permission request not yet sent |
 | 2 | Parsing and indexing | Done, approved on 2026-12-02. Model comparison on real questions pending |
 | 3 | Cited doubt chat and evaluation | Done, approved on 2026-12-02. Gemini answers on since 2026-12-02; faithfulness 12 of 12 |
-| 4 | Login and first deployment | Done, approved on 2026-12-03. Two-account check, 5-student test and demo video still open |
+| 4 | Login and first deployment | Done, approved on 2026-12-03. Two-account check passed 2026-12-04; 5-student test and demo video still open |
 | 5 | Topics and PYQs | Done (approved 2026-12-03) |
 | 6 | Lessons | Done (approved 2026-12-03) |
 | 7 | Diagnosis, practice and planner | Done, approved on 2026-12-03. Short tasks moved whole to the next day: later |
-| 8 | Mock paper | Done, approved on 2026-12-03. Two-account check (now with mock attempts) still open |
+| 8 | Mock paper | Done, approved on 2026-12-03. Two-account check (with mock attempts) passed 2026-12-04 |
 | 9 | Complete and ship | Plan approved 2026-12-03; 9a (admin page) done and checked on the deployed app; 9b (one ingestion command) done, real dry run on CE 361; 9c (end-to-end test and CI) built, first GitHub run failed on a Windows-only call (fixed); 9d (monitoring and backup) done: monitoring checked on the deployed app, a real backup restored into an empty copy with every table's rows matching; 9e (CE 351) done and checked on the deployed app; 9f (evaluation) run, report in evaluation.md, owner's approval pending; Ask overhaul (2026-12-04, owner's request) built, deployed check pending; 9g waits for students' accounts; 9h documents drafted 2026-12-04 (add_course.md, architecture.md, limitations.md, demo.md), demo video by the owner |
 
 ## Phase 9 plan (approved 2026-12-03)
