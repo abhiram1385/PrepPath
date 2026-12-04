@@ -184,7 +184,12 @@ COMPARE_RETRY_WAITS = (20, 60, 60, 120)  # seconds to wait when Gemini is busy (
 # question is asked again after each of these waits, then the run stops for the day.
 EVAL_PAUSE_SECONDS = 5
 EVAL_LIMIT_WAITS = (60, 120)
-# Agentic Ask (Phase 10, preppath/chat/tools.py): what one tool call may give.
+# Agentic Ask (Phase 10, preppath/chat/chat.py and tools.py). Off until the before and
+# after measures (docs/plan.md, 10f and 10g) support it; off is Ask exactly as before.
+AGENT_ENABLED = False
+AGENT_MAX_STEPS = 3  # tool turns per answer; the turn after them must answer
+AGENT_CALLS_PER_TURN = 4  # tool calls run from one turn; more get an error back
+# What one tool call may give.
 AGENT_SEARCH_PASSAGES = 4  # new passages from one search_course call
 AGENT_QUERY_CHARS = 300  # a search query from Gemini is cut to this
 AGENT_PAST_PAPERS = 8  # past-paper questions in one past_papers result, newest first

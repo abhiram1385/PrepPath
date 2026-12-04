@@ -115,6 +115,10 @@ The answers are saved in `data/eval/CE361_comparison.json`; running the command 
 
 Plays the conversations in `data/eval/<course>_student_chats.json` (questions in students' own words, with follow-ups that depend on the answer before) through the chat as the Ask page does, with the course facts. Each turn says what it expects: `material` (an answer citing course pages), `facts` (an answer citing the course facts), `answer` (any useful answer, general ones included) or `refuse` (off-topic or graded work). The results are saved under the label (`data/eval/<course>_student_chats_<label>.json`), and the report `data/reports/<course>_student_chats.md` shows every saved run side by side. The code is `preppath/chat/student_eval.py`.
 
+### Agentic Ask (Phase 10, off for now)
+
+With `AGENT_ENABLED = True` in `config.py`, after the same first search Gemini may call three tools of ours before it answers (`preppath/chat/tools.py`): `search_course` (the page's course only; up to `AGENT_SEARCH_PASSAGES` new passages, numbered after the others and cited like them), `calculate` (our restricted calculator, never run as code) and `past_papers` (a published topic's past-exam questions, as one passage). Our code runs the loop (`Chat._with_tools`): at most `AGENT_MAX_STEPS` tool turns, `AGENT_CALLS_PER_TURN` calls run per turn, and a last turn with no tools and a note to answer now. Each tool used adds a step (`Reply.steps`), such as "Calculated: 1 - (1 - 1/25)^10 = 0.335167". Every turn counts as a model call. Off, Ask is exactly as described above; it stays off until the before and after measures support it (`docs/plan.md`, Phase 10).
+
 ### Numericals check (Phase 10, 2026-12-05)
 
 ```powershell

@@ -24,7 +24,7 @@ from preppath.chat import history as chat_history
 from preppath.chat.chat import (ANSWER, ERROR, GENERAL, PAGES, REFUSAL, Chat, Reply,
                                 split_follow_ups)
 from preppath.chat.facts import course_facts
-from preppath.chat.llm import LLMError
+from preppath.chat.llm import CountedLLM, LLMError
 from preppath.chat.prompt import HINT_LABELS
 from preppath.chat.search import RERANKED
 
@@ -288,21 +288,6 @@ class CachedSearch:
                show_spinner=False)
 def _cached_search(_searcher, question, course_code, mode, limit):
     return _searcher.search(question, course_code, mode, limit=limit)
-
-
-class CountedLLM:
-    """The shared model, counting the calls one answer makes (for monitoring)."""
-
-    def __init__(self, llm):
-        self.llm, self.calls = llm, 0
-
-    def complete(self, *args, **kwargs):
-        self.calls += 1
-        return self.llm.complete(*args, **kwargs)
-
-    def stream(self, *args, **kwargs):
-        self.calls += 1
-        return self.llm.stream(*args, **kwargs)
 
 
 def ask(engine: Engine, code: str, messages: list, question: str, level: int | None,

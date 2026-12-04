@@ -18,6 +18,14 @@ follow-up that only asks to explain the previous answer again ("more simply")
 uses just those pages, with no new search; one that asks for an example also
 searches, so a solved example from the course can be used.
 
+Agentic Ask (Phase 10, config.AGENT_ENABLED): after the same first search, the
+model may call our tools (preppath/chat/tools.py: search the course again,
+calculate, past papers) and decide again after each result, for at most
+config.AGENT_MAX_STEPS tool turns; the turn after that has the tools switched off,
+so it must answer. New passages join the answer's numbered passages, so the
+citation check and the sources work as before. Each tool used gives a short step
+for the line under the answer. Switched off, Ask is exactly as before.
+
 Without an LLM (not allowed yet, or no key) the reply lists the best-matching
 pages instead of an answer, so the chat still helps and nothing is sent away.
 """
@@ -31,6 +39,9 @@ from preppath.chat import citations, prompt
 from preppath.chat.facts import FACTS_PATH
 from preppath.chat.llm import LLMError
 from preppath.chat.search import RERANKED, Passage, is_supported, support_score
+from preppath.chat.tools import PAST_PAPERS_PATH, Tools
+
+WRITTEN = (FACTS_PATH, PAST_PAPERS_PATH)  # passages PrepPath wrote, not pages of the material
 
 ANSWER, REFUSAL, PAGES, ERROR = "answer", "refusal", "pages", "error"
 GENERAL = "general"  # an answer that is not from the course material, labelled as such
@@ -86,6 +97,8 @@ def split_follow_ups(text: str) -> tuple[str, list[str]]:
 # Words that point back at the answer above.
 POINTS_BACK = re.compile(r"\b(it|its|this|that|these|those|them|above|your answer)\b", re.I)
 
+AGENT_EMPTY = "The AI did not finish this answer. Try asking again."
+
 REFUSAL_TEXT = (
     "I could not find this in your course material, so I will not guess. "
     "The closest pages are listed below in case they help."
@@ -111,6 +124,7 @@ class Prepared:
     previous_answer: str = ""
     # The messages before the previous answer (role, text), oldest first, for the answer.
     conversation: list[tuple[str, str]] = field(default_factory=list)
+    steps: list[str] = field(default_factory=list)  # tools used while answering (agentic Ask)
 
 
 @dataclass
@@ -123,18 +137,27 @@ class Reply:
     check_pages: list[Passage] = field(default_factory=list)  # cited, read imperfectly
     again: bool = False  # the previous answer explained again, from the same pages
     follow_ups: list[str] = field(default_factory=list)  # suggested next questions
+    steps: list[str] = field(default_factory=list)  # tools used, e.g. "Calculated: 1 - 0.96^10 = 0.335"
 
 
 class Chat:
     def __init__(self, searcher, course_code: str, llm=None, mode: str = RERANKED,
-                 threshold: float | None = None, facts: Passage | None = None):
-        """facts: PrepPath's course facts (preppath/chat/facts.py), given with every question."""
+                 threshold: float | None = None, facts: Passage | None = None,
+                 agent: bool | None = None, topics: list[dict] = (), questions: list[dict] = ()):
+        """facts: PrepPath's course facts (preppath/chat/facts.py), given with every question.
+        agent: let the model call tools (default config.AGENT_ENABLED); topics and
+        questions: the published rows, for the past_papers tool."""
         self.searcher = searcher
         self.course_code = course_code
         self.llm = llm
         self.mode = mode
         self.threshold = threshold
         self.facts = facts
+        self.agent = config.AGENT_ENABLED if agent is None else agent
+        self.topics, self.questions = list(topics), list(questions)
+
+    def uses_tools(self) -> bool:
+        return bool(self.agent) and self.llm is not None and hasattr(self.llm, "agent")
 
     def prepare(self, question: str, history: list[tuple[str, str]] = (),
                 previous: list[Passage] = ()) -> Prepared:
@@ -163,7 +186,7 @@ class Chat:
                             previous_answer=last_answer, conversation=conversation)
         found = self.searcher.search(query, self.course_code, self.mode, limit=config.CHAT_PASSAGES)
         ids = {p.chunk_id for p in found}
-        earlier = [p for p in previous if p.chunk_id not in ids and p.path != FACTS_PATH]
+        earlier = [p for p in previous if p.chunk_id not in ids and p.path not in WRITTEN]
         passages = found + earlier[: config.CHAT_PREVIOUS_PASSAGES]
         if self.facts is not None:
             passages.append(self.facts)
@@ -208,16 +231,51 @@ class Chat:
         """Raw answer text as it arrives. Call finish() on the joined text after."""
         if self.llm is None:
             return iter(())
-        return self.llm.stream(
-            prompt.system_prompt(self.course_code, hint_level, again=prepared.again),
-            prompt.answer_prompt(prepared.search_query, prepared.passages, prepared.previous_answer,
-                                 prepared.conversation),
-        )
+        tools = self.uses_tools()
+        system = prompt.system_prompt(self.course_code, hint_level, again=prepared.again, tools=tools)
+        question = prompt.answer_prompt(prepared.search_query, prepared.passages, prepared.previous_answer,
+                                        prepared.conversation)
+        if tools:
+            return self._with_tools(prepared, system, question)
+        return self.llm.stream(system, question)
+
+    def _with_tools(self, prepared: Prepared, system: str, question: str) -> Iterator[str]:
+        """The agent loop (our own code): each turn the model answers (streamed) or asks
+        for tools; we run them, give back the results and ask again. New passages are
+        added to prepared.passages, numbered after the others, and steps to prepared.steps."""
+        tools = Tools(self.searcher, self.course_code, self.mode, self.topics, self.questions,
+                      given=prepared.passages)
+        session = self.llm.agent(system, question, tools.declarations())
+        written = False
+        for turn in range(config.AGENT_MAX_STEPS + 1):
+            final, shown = turn == config.AGENT_MAX_STEPS, False
+            for piece in session.stream(final=final):
+                shown = shown or bool(piece.strip())
+                yield piece
+            written = written or shown
+            if final or not session.calls:  # tools are off on the last turn, whatever it asks
+                if not written:  # not a refusal: the model wrote nothing at all
+                    raise LLMError(AGENT_EMPTY)
+                return
+            if shown:  # text the model wrote before asking for tools
+                yield "\n\n"
+            results = []
+            for number, call in enumerate(session.calls):
+                if number >= config.AGENT_CALLS_PER_TURN:
+                    results.append((call.name, {"error": "Too many tool calls at once: ask again for this one."}))
+                    continue
+                result = tools.run(call.name, call.args, len(prepared.passages) + 1)
+                prepared.passages.extend(result.passages)
+                if result.step:
+                    prepared.steps.append(result.step)
+                results.append((call.name, result.response))
+            session.respond(results)
 
     def finish(self, prepared: Prepared, raw: str | None) -> Reply:
-        base = dict(search_query=prepared.search_query, support=prepared.support, again=prepared.again)
+        base = dict(search_query=prepared.search_query, support=prepared.support, again=prepared.again,
+                    steps=list(prepared.steps))
         # The nearest pages of the material, shown under a general answer or a refusal.
-        nearest = [p for p in prepared.passages if p.path != FACTS_PATH][: config.ANSWER_PASSAGES]
+        nearest = [p for p in prepared.passages if p.path not in WRITTEN][: config.ANSWER_PASSAGES]
         if self.llm is None:
             return Reply(PAGES, PAGES_TEXT, nearest, **base)
         raw, follow_ups = split_follow_ups(plain_marks(raw or "").strip())
@@ -253,5 +311,5 @@ class Chat:
             raw = "".join(self.stream(prepared, hint_level))
         except LLMError as error:
             return Reply(ERROR, str(error), prepared.passages, prepared.search_query,
-                         prepared.support)
+                         prepared.support, steps=list(prepared.steps))
         return self.finish(prepared, raw)

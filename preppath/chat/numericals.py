@@ -22,6 +22,7 @@ from pathlib import Path
 from preppath import config
 from preppath.chat import citations, prompt
 from preppath.chat.chat import ERROR
+from preppath.chat.llm import CountedLLM
 from preppath.files import replace_file
 from preppath.practice import calc
 
@@ -85,22 +86,7 @@ def check(reply_text: str, expected: float) -> dict:
     return {"right": right, "final_right": final_right, "numbers": numbers[-6:]}
 
 
-class CountingLLM:
-    """The model, counting the calls one answer makes."""
-
-    def __init__(self, llm):
-        self.llm, self.calls = llm, 0
-
-    def __getattr__(self, name):
-        return getattr(self.llm, name)
-
-    def complete(self, *args, **kwargs):
-        self.calls += 1
-        return self.llm.complete(*args, **kwargs)
-
-    def stream(self, *args, **kwargs):
-        self.calls += 1
-        return self.llm.stream(*args, **kwargs)
+CountingLLM = CountedLLM  # the model, counting the calls one answer makes
 
 
 def load_results(path: Path) -> dict[str, dict]:

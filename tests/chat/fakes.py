@@ -84,3 +84,46 @@ class FakeLLM:
         if self.fail:
             raise LLMError("The AI service failed (error 500). Try again.")
         return self.rewrite
+
+
+class FakeAgentLLM(FakeLLM):
+    """A model that can call tools (agentic Ask). `turns` scripts each turn of an answer:
+    a string is an answer (streamed word by word), a list is the tool calls of that
+    turn ((name, args) pairs, or a string then pairs: text written before the calls),
+    and an LLMError is raised. Records every session."""
+
+    def __init__(self, turns=(), **kwargs):
+        super().__init__(**kwargs)
+        self.turns, self.sessions = list(turns), []
+
+    def agent(self, system, prompt, tools):
+        session = FakeSession(self, system, prompt, tools)
+        self.sessions.append(session)
+        return session
+
+
+class FakeSession:
+    def __init__(self, llm, system, prompt, tools):
+        self.llm, self.system, self.prompt, self.tools = llm, system, prompt, tools
+        self.calls, self.finals, self.responses = [], [], []
+
+    def stream(self, final=False):
+        from preppath.chat.llm import ToolCall
+
+        self.finals.append(final)
+        self.calls = []
+        turn = self.llm.turns.pop(0) if self.llm.turns else "No more turns scripted."
+        if isinstance(turn, LLMError):
+            raise turn
+        if isinstance(turn, str):
+            for word in turn.split(" "):
+                yield word + " "
+            return
+        for item in turn:
+            if isinstance(item, str):
+                yield item
+            else:
+                self.calls.append(ToolCall(*item))
+
+    def respond(self, results):
+        self.responses.append(results)
