@@ -1,5 +1,7 @@
 # Student test (Phase 9g)
 
+Owner's decision (2026-12-04): one friend will test the app later, not 5–10 students. The same session script works for one person; report it as one person's use, not as a study.
+
 5–10 IIT Kanpur students use the deployed app (`preppath-iitk.streamlit.app`) while the owner watches, with a short quiz before and after. The plan (`docs/plan.md`, 9g): note where they get stuck, fix the main problems, and report the quiz comparison **as early evidence only** (few students, one short session, no control group).
 
 ## Before inviting anyone
