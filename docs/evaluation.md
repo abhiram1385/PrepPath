@@ -71,7 +71,9 @@ Test: conversations written in students' own words, with follow-ups that depend 
 | CE 361 | before | 13 of 21 | 15 of 23 | 6 of 10 |
 | CE 361 | after | **21 of 21** | **23 of 23** | **10 of 10** |
 | CE 351 | before | 9 of 17 | 10 of 18 | 5 of 7 |
-| CE 351 | after | first 10 turns: 10 of 10 as expected; the other 8 not yet asked (Gemini's free daily limit ran out) | | |
+| CE 351 | after | **17 of 17** | **18 of 18** | **7 of 7** |
+
+The CE 351 "after" run was finished on 2026-12-04 in the afternoon, after Gemini's free daily limit had stopped it the night before. Conversation 2 was kept from that first run; the other 10 conversations were asked again, with the follow-up fixes of the same day (error replies left out of the conversation, the last three exchanges given to the answer, one retry when Gemini is busy, solved examples for "give an example"). So the CE 351 "after" row measures the code as deployed now; the CE 361 "after" row was measured before those fixes.
 
 - Now answered: "which topic has the highest chance of being in the exam?" and "what topics should I focus on for the endsem?" (from the course facts); "how do I convert its reading to lake evaporation?", "how is rainfall measured?", "what is a Symons rain gauge?" (from the material, which the old score gate had refused); CE 351's "what are the different types of earth pressures?" (from the handwritten lectures' text, refused before); "why is a class A pan painted white?", "how does El Niño affect the Indian monsoon?", the rational method's assumptions and "how is negative skin friction reduced?" (general answers, labelled).
 - Still declined: quicksort, "write my assignment on flood frequency analysis for me".

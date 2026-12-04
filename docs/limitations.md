@@ -46,7 +46,7 @@ What PrepPath does not do, or does only partly, as of 2026-12-04. Each guide has
 - **Small numbers:** one question is worth 3.8 points of refusal accuracy on CE 361 and 7.7 on CE 351.
 - **No blind grades:** the owner gave an overall judgement instead of grading the 16 pairs one by one.
 - **The 9f refusal figures were measured before the Ask overhaul** of 2026-12-04, under the old policy.
-- **CE 351's after-overhaul run is incomplete (open):** the Gemini free limit stopped it after 10 of 18 turns.
+- **The student-style test sets are small and were drafted by Claude:** 23 turns for CE 361 and 18 for CE 351 (both "after" runs: every turn as expected). Real students' questions (9g) are the fairer test.
 - **No student has used the app yet.** The 5–10 student test (9g) is still to come.
 
 ## Running it
