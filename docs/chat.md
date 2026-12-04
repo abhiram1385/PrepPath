@@ -115,6 +115,14 @@ The answers are saved in `data/eval/CE361_comparison.json`; running the command 
 
 Plays the conversations in `data/eval/<course>_student_chats.json` (questions in students' own words, with follow-ups that depend on the answer before) through the chat as the Ask page does, with the course facts. Each turn says what it expects: `material` (an answer citing course pages), `facts` (an answer citing the course facts), `answer` (any useful answer, general ones included) or `refuse` (off-topic or graded work). The results are saved under the label (`data/eval/<course>_student_chats_<label>.json`), and the report `data/reports/<course>_student_chats.md` shows every saved run side by side. The code is `preppath/chat/student_eval.py`.
 
+### Numericals check (Phase 10, 2026-12-05)
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.evaluate_chat numericals --course CE361 --label before
+```
+
+Asks Ask every approved generated numerical practice question (`data/practice/<course>_published.json`; their answers were recomputed by our calculator when they were made), each as a student's first question, and compares the answer's numbers with the expected one within `NUMERIC_TOLERANCE` (2%). **Right**: some number in the answer matches; **final right**: the answer's last number does (both before any "Beyond your course material" paragraph; citation marks are not numbers, and 33.5% also counts as 0.335). Each answer also records the Gemini calls it took and its seconds. It is saved the moment it arrives (`data/eval/<course>_numericals_<label>.json`), with `EVAL_PAUSE_SECONDS` between questions. If Gemini's free limit is hit, the question is asked again after each wait in `EVAL_LIMIT_WAITS` (a per-minute limit passes); if it is still refused the run stops, and the same command later goes on with the questions not yet answered (error replies are asked again). The report `data/reports/<course>_numericals.md` puts every saved run (before, after) side by side and lists the answers without the right number. The code is `preppath/chat/numericals.py`.
+
 ## Limitations
 
 - The key-point measure matches words, not meaning: an answer that says the same thing in other words scores lower. The blind grades are the real check.

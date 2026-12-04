@@ -179,6 +179,11 @@ REFUSAL_THRESHOLDS = {"dense": 0.782, "hybrid": 0.781, "hybrid+rerank": 0.885}
 KEY_POINT_WORD_SHARE = 0.6
 BLIND_PAIRS = 10  # answer pairs the owner grades without knowing which system wrote which
 COMPARE_RETRY_WAITS = (20, 60, 60, 120)  # seconds to wait when Gemini is busy (503) or rate-limited
+# Numericals check (Phase 10b and 10f, preppath/chat/numericals.py): a pause between
+# questions keeps under Gemini's per-minute limit; when the limit is hit anyway the
+# question is asked again after each of these waits, then the run stops for the day.
+EVAL_PAUSE_SECONDS = 5
+EVAL_LIMIT_WAITS = (60, 120)
 
 # Login and deployment (Phase 4). Checked against Supabase docs on 2026-12-02.
 ALLOWED_EMAIL_DOMAIN = "iitk.ac.in"  # also enforced by the sign-up hook in supabase/

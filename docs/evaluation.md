@@ -79,6 +79,21 @@ The CE 351 "after" run was finished on 2026-12-04 in the afternoon, after Gemini
 - Still declined: quicksort, "write my assignment on flood frequency analysis for me".
 - Report: `data/reports/<course>_student_chats.md`. Sections 1 to 4 above were measured before this change: the 100% refusal accuracy there was for the old policy (refuse whatever the material does not cover). Under the new policy those near-miss questions get a labelled general answer instead.
 
+## 6. Numericals check: Ask before the agent (Phase 10b, 2026-12-05)
+
+The baseline for agentic Ask (Phase 10, `docs/plan.md`): every approved generated numerical practice question (answers recomputed by our calculator when they were made), each asked through Ask as a student's first question, on the laptop index with `gemini-3.5-flash-lite`, no agent. Right: a number in the answer matches within 2%; final right: the answer's last number does. Command and method in [chat.md](chat.md) (Numericals check).
+
+| Course | Questions | Right | Final right | Gemini calls per answer | Seconds per answer |
+|---|---|---|---|---|---|
+| CE 361 | 40 | 40 (100%) | 37 | 1.0 | 5.1 |
+| CE 351 | 49 | 48 (98%) | 44 | 1.0 | 6.3 |
+
+- **Every answer was in fact right.** The one CE 351 miss (`mat-and-raft-foundations-g4`) is a wrong published answer: the course's IS 1904 table gives 75 mm for an R.C.C. raft on sand and hard clay (100 mm is for plastic clay), and Ask said 75 mm. A second published answer is wrong by a slip in the stored solution (`steady-flow-to-a-well-g4`, CE 361: 99.5² is 9900.25, not 9899.25, so the difference is 503.75 m², not 504.75); Ask gave 503.75, inside the 2% tolerance. Both are left for the owner to correct.
+- **"Final right" misses are the right number said another way:** converted at the end (0.122 m, then "122 mm"; 0.0393 m, then "39.31 mm"; 0.727, then "72.69 percent"), rounded up for practice (6.5 rain gauges, then 7 stations), or followed by a remark (2200 kN, then the footing's size and depth).
+- **Six CE 351 answers first came back as "busy"** (Gemini 503 after the one retry) and were asked again in a second run, all right then. One answer took 77 s; the median was under 4 s.
+- **What this means for Phase 10:** with the agent off, Ask already reaches the right number on all 89 practice numericals, in one call. These questions are single-step and made from the course's own worked pages, which the search finds; so this set cannot show the agent doing better, only doing no worse, and what it costs in calls and time.
+- Results: `data/eval/<course>_numericals_before.json`; reports: `data/reports/<course>_numericals.md`.
+
 ## Limits
 
 - **The questions were written by Claude**, from the same indexed pages the chat searches, and approved by the owner without reading each one. Questions written by students, in their own words, would be a harder and fairer test. Phase 9g did not measure this: two friends used the app informally and found it useful (owner's report, 2026-12-05), with no quiz or recorded questions.

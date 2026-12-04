@@ -14,6 +14,13 @@ questions, writes a blind grading sheet for the owner and the report
 data/reports/<course>_comparison.md (preppath/chat/baseline.py). The answers
 are saved, so running it again after grading only rebuilds the report.
 
+    python -m scripts.evaluate_chat numericals --course CE361 --label before
+
+Asks Ask every approved generated numerical practice question and checks the
+number against the calculator's answer, with the Gemini calls and seconds per
+answer (preppath/chat/numericals.py, Phase 10). Saved after each answer: run it
+again to go on after Gemini's free limit.
+
 Needs the local index from `python -m scripts.index run`. Close the chat app
 first: only one program can open the local index at a time.
 """
@@ -24,7 +31,7 @@ import os
 import sys
 
 from preppath import config
-from preppath.chat import baseline, evaluate, student_eval
+from preppath.chat import baseline, evaluate, numericals, student_eval
 from preppath.chat.chat import Chat
 from preppath.chat.llm import load_llm
 from preppath.chat.search import RERANKED, Reranker, Searcher
@@ -36,9 +43,9 @@ from preppath.ingest.pipeline import CourseFiles
 
 def main(argv: list[str] | None = None, searcher=None, llm=None) -> int:
     parser = argparse.ArgumentParser(description="PrepPath chat evaluation (laptop only)")
-    parser.add_argument("command", choices=("run", "compare", "chats"))
+    parser.add_argument("command", choices=("run", "compare", "chats", "numericals"))
     parser.add_argument("--label", default="latest",
-                        help="chats: name of this run in the report, e.g. before or after")
+                        help="chats, numericals: name of this run in the report, e.g. before or after")
     parser.add_argument("--course", required=True, help="course code, e.g. CE361")
     parser.add_argument("--again", action="store_true",
                         help="compare: ask both systems again instead of reusing the saved answers")
@@ -49,6 +56,8 @@ def main(argv: list[str] | None = None, searcher=None, llm=None) -> int:
             return _compare(args.course, args.again, searcher, llm)
         if args.command == "chats":
             return _chats(args.course, args.label, searcher, llm)
+        if args.command == "numericals":
+            return _numericals(args.course, args.label, searcher, llm)
         return _run(args.course, searcher, llm)
     except (OSError, ValueError, RuntimeError) as error:  # includes bad question files
         print(f"Stopped: {error}", file=sys.stderr)
@@ -163,6 +172,51 @@ def _chats(course: str, label: str, searcher, llm) -> int:
     s = student_eval.summary(chats)
     print(f"{label}: helped {s['helped']} of {s['deserve']}, as expected {s['as_expected']} of {s['turns']}, "
           f"follow-ups helped {s['follow_ups_helped']} of {s['follow_ups']}")
+    print(f"Report: {report}")
+    return 0
+
+
+def _numericals(course: str, label: str, searcher, llm) -> int:
+    """Phase 10: does Ask reach the right number? Saved under a label (before, after)."""
+    if load_courses(config.COURSES_FILE).get(course) is None:
+        print(f"Unknown course {course!r}.", file=sys.stderr)
+        return 1
+    questions = numericals.load_questions(course, config.DATA_DIR / config.PRACTICE_DIR.name)
+    if not questions:
+        print(f"No published numerical questions for {course} on this laptop.", file=sys.stderr)
+        return 1
+    eval_dir = config.DATA_DIR / config.EVAL_DIR.name
+    results = eval_dir / f"{course}_numericals_{label}.json"
+    client = None
+    if searcher is None or llm is None:
+        config.load_env()
+        llm = load_llm()
+        if llm is None:
+            print("The check needs Gemini: LLM_ALLOWED in config.py and GEMINI_API_KEY in .env.", file=sys.stderr)
+            return 1
+        client = vector_index.open_local()
+        print("Loading the search models...")
+        searcher = Searcher(client, vector_index.collection_name(config.EMBEDDING_MODEL, config.SPARSE_MODEL),
+                            FastEmbedder(), Reranker())
+    counter = numericals.CountingLLM(llm)
+    try:
+        chat = Chat(searcher, course, counter, RERANKED, **chat_extras(course))
+        print(f"{len(questions)} numerical questions; answers so far are kept in {results.name}.")
+        _, stopped = numericals.run(chat, counter, questions, results)
+    finally:
+        if client is not None:
+            client.close()
+    runs = {}
+    for path in sorted(eval_dir.glob(f"{course}_numericals_*.json"), key=lambda p: p.stat().st_mtime):
+        runs[path.stem.removeprefix(f"{course}_numericals_")] = numericals.rescore(numericals.load_results(path))
+    report = config.DATA_DIR / config.REPORTS_DIR.name / f"{course}_numericals.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(numericals.format_report(course, runs), encoding="utf-8")
+    s = numericals.summary(runs[label])
+    print(f"{label}: right {s['right']} of {s['answered']} (final number right {s['final_right']}), "
+          f"{s['errors']} errors, {s['calls']} Gemini calls and {s['seconds']} s per answer")
+    if stopped:
+        print("Stopped: Gemini's free limit is used up. Run the same command later to go on.")
     print(f"Report: {report}")
     return 0
 
