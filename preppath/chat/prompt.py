@@ -37,6 +37,8 @@ Rules:
 - Write symbols and formulas in plain text, like y = a x + b or k = 2/n. Do not
   use LaTeX or $ signs. Do not write code. Write plain text, not Markdown: no ** or #
   marks; for a list, start each item on a new line with a number or "-".
+- When you work a numerical example or problem, carry every step through to the
+  final number, with units. Never stop at the formula.
 - Be clear and exam-oriented. Give the depth the question needs, no more. Do not
   talk about the passages themselves (what they lack, which one says what): just teach.
 {{mode}}"""
@@ -51,12 +53,18 @@ HINT_LEVELS = {
 HINT_LABELS = {1: "Hint", 2: "Next step", 3: "Full solution"}
 
 AGAIN = "PREVIOUS:"  # the rewrite starts with this when the student asks about the previous answer
+EXAMPLE_MADE_UP = "Example with made-up numbers:"
 AGAIN_MODE = (
     "Mode: explain again. The student asks about your previous answer, quoted after the "
     "passages. Explain it again as they ask (more simply, step by step, or with an example), "
-    "using only the passages and citing them as before. If you make up numbers for a worked "
-    'example, start that part with "Example with made-up numbers:" and use each formula '
-    "exactly as the passages give it."
+    "from the passages, citing them as before. For an example: if a passage has a solved "
+    "example or problem on this (a tutorial, an assignment or a past-paper solution), use it "
+    "and cite it, and say it is from the course material. Only if none does, make one up: "
+    f'start that part with "{EXAMPLE_MADE_UP}" (never for an example taken from a passage) '
+    "and use each formula exactly as the passages give it. "
+    "Either way, work the example through step by step: state the given values, the "
+    "formula, the substitution and each calculation, and finish with the final number and "
+    "its units."
 )
 
 REWRITE_SYSTEM = f"""Rewrite the student's last message as one standalone question about
@@ -74,17 +82,24 @@ def system_prompt(course_code: str, hint_level: int | None = None, again: bool =
     return SYSTEM.format(course=course_code, mode=mode)
 
 
-def answer_prompt(question: str, passages: list[Passage], previous: str = "") -> str:
-    """previous: the answer the student asks about again, quoted after the passages."""
+def answer_prompt(question: str, passages: list[Passage], previous: str = "",
+                  conversation: list[tuple[str, str]] = ()) -> str:
+    """previous: the answer the student asks about again, quoted after the passages.
+    conversation: the messages before it (role, text), oldest first."""
     blocks = [
         f'<passage number="{number}" source="{_quote(p.source)}">\n'
         f"{_quote(p.passage_text())}\n</passage>"
         for number, p in enumerate(passages, start=1)
     ]
+    earlier = ""
+    if conversation:
+        lines = "\n".join(f"<{role}>{_quote(text)}</{role}>" for role, text in conversation)
+        earlier = (f"\n\nEarlier messages in this conversation (oldest first):\n"
+                   f"<earlier_messages>\n{lines}\n</earlier_messages>")
     before = (f"\n\nYour previous answer in this conversation (the question may refer to it):\n"
               f"<previous_answer>\n{_quote(previous)}\n</previous_answer>") if previous else ""
     return (
-        "Course passages:\n\n" + "\n\n".join(blocks) + before
+        "Course passages:\n\n" + "\n\n".join(blocks) + earlier + before
         + f"\n\n<question>\n{_quote(question)}\n</question>"
     )
 

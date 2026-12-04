@@ -135,6 +135,11 @@ REPORT_ERROR_CHARS = 200  # a failed model's error is cut to this length in repo
 LLM_ALLOWED = True
 LLM_TEMPERATURE = 0.2
 LLM_MAX_OUTPUT_TOKENS = 1024
+# A busy model (Gemini's 503 "overloaded", or a 500) is asked again this many times,
+# after this many seconds, if no text has been shown yet.
+LLM_RETRIES = 1
+LLM_RETRY_SECONDS = 2.0
+LLM_RETRY_CODES = (500, 503)
 RERANK_CANDIDATES = 20  # fused results that the cross-encoder re-orders
 ANSWER_PASSAGES = 5  # recall@k in the evaluation; pages shown under a general answer
 # Passages the chat gives the LLM for a question (2026-12-04: more context so it
@@ -143,6 +148,13 @@ ANSWER_PASSAGES = 5  # recall@k in the evaluation; pages shown under a general a
 CHAT_PASSAGES = 8
 CHAT_PREVIOUS_PASSAGES = 4
 CHAT_HISTORY_TURNS = 4  # earlier messages used to rewrite a follow-up question
+# Earlier messages the answer itself is given (2026-12-04: the last three questions
+# and answers), each cut to this many characters. Error replies are left out.
+CHAT_ANSWER_HISTORY_TURNS = 6
+CHAT_HISTORY_CHARS = 1500
+# "Give an example of that": the previous answer's pages plus up to this many pages
+# found by a search, so a solved example from the course can be used.
+CHAT_EXAMPLE_PASSAGES = 4
 # Without an LLM, a message this short that says "it", "this", "and"... is taken
 # as a follow-up and searched together with the student's previous question.
 FOLLOW_UP_MAX_WORDS = 12

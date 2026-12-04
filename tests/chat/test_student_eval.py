@@ -73,6 +73,24 @@ class StudentEvalTest(unittest.TestCase):
         self.assertIn("[material → general, **NO**] el nino in more detail", report)
         self.assertIn("(course facts)", report)
 
+    def test_an_error_reply_does_not_break_the_thread(self):
+        chats, _ = self.chats()
+
+        class FailsSecond(StandInChat):
+            def reply(self, question, history, previous=()):
+                if "el nino?" in question:
+                    self.calls.append((question, list(history), list(previous)))
+                    return Reply(ERROR, "The AI service failed (error 500). Try again.", [])
+                return super().reply(question, history, previous)
+
+        chat = FailsSecond()
+        student_eval.play(chat, chats[:1], say=lambda *_: None, sleep=lambda _: None)
+        _, history, previous = chat.calls[2]  # the turn after the error
+        self.assertEqual(history, [("student", "what is the phi index"),
+                                   ("assistant", "From the slides [1]."),
+                                   ("student", "and el nino?")])  # no error text
+        self.assertEqual(previous, [PAGE])  # still the last real answer's pages
+
     def test_a_stopped_run_keeps_its_finished_conversations(self):
         chats, _ = self.chats()
         saved, _ = self.chats()

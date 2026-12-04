@@ -11,9 +11,12 @@ labelled "Not from your course material" (kind GENERAL); only off-topic question
 and requests to do graded work are refused. An answer with no valid citation is
 shown as a general answer, never as one from the material.
 
-A follow-up gets the previous answer and its pages along with the new search. A
-follow-up that only asks to explain the previous answer again ("more simply",
-"give an example") uses just those pages, with no new search.
+A follow-up gets the previous answer and its pages along with the new search, and
+the answer is also given the conversation before it (the last three questions and
+answers; error replies are left out, so a busy model does not lose the thread). A
+follow-up that only asks to explain the previous answer again ("more simply")
+uses just those pages, with no new search; one that asks for an example also
+searches, so a solved example from the course can be used.
 
 Without an LLM (not allowed yet, or no key) the reply lists the best-matching
 pages instead of an answer, so the chat still helps and nothing is sent away.
@@ -49,6 +52,8 @@ ITALIC = re.compile(r"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])")
 def plain_marks(text: str) -> str:
     """The page shows answers as plain text, so Markdown marks would show as asterisks."""
     return ITALIC.sub(r"\1", STAR_BULLET.sub(r"\1- ", BOLD.sub("", text)))
+# A request to explain again that asks for an example to be worked.
+EXAMPLE = re.compile(r"\b(example|numerical|numeric|solve|solved|calculat\w*|worked|problem)s?\b", re.I)
 # Words that point back at the answer above.
 POINTS_BACK = re.compile(r"\b(it|its|this|that|these|those|them|above|your answer)\b", re.I)
 
@@ -75,6 +80,8 @@ class Prepared:
     supported: bool
     again: bool = False  # explaining the previous answer again, from its own pages
     previous_answer: str = ""
+    # The messages before the previous answer (role, text), oldest first, for the answer.
+    conversation: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -101,16 +108,29 @@ class Chat:
 
     def prepare(self, question: str, history: list[tuple[str, str]] = (),
                 previous: list[Passage] = ()) -> Prepared:
-        """previous: the pages of the last reply when it was an answer (or a general
-        answer). A follow-up gets them, and the previous answer, along with the new
-        search; a request to explain that answer again gets only them."""
+        """history: the earlier messages (role, text), oldest first, without error
+        replies. previous: the pages of the last answer (or general answer) in it.
+        A follow-up gets them, and the previous answer, along with the new search; a
+        request to explain that answer again gets only them, plus a search for a
+        solved example when it asks for an example."""
         question = question.strip()[: config.MAX_QUESTION_CHARS]
         history = list(history)
         query, again = self.understand(question, history)
-        last_answer = history[-1][1] if history and history[-1][0] == "assistant" and previous else ""
+        answers = [i for i, (role, _) in enumerate(history) if role == "assistant"]
+        last = answers[-1] if answers and previous else None
+        last_answer = history[last][1] if last is not None else ""
+        before = history[:last] + history[last + 1:] if last is not None else history
+        conversation = [(role, text[: config.CHAT_HISTORY_CHARS])
+                        for role, text in before[-config.CHAT_ANSWER_HISTORY_TURNS:]]
         if again and previous and last_answer:
-            return Prepared(question, query, list(previous), None, True,
-                            again=True, previous_answer=last_answer)
+            passages = list(previous)
+            if EXAMPLE.search(question) or EXAMPLE.search(query):
+                # A solved example from the course (tutorial, past paper) beats a made-up one.
+                ids = {p.chunk_id for p in passages}
+                found = self.searcher.search(query, self.course_code, self.mode, limit=config.CHAT_PASSAGES)
+                passages += [p for p in found if p.chunk_id not in ids][: config.CHAT_EXAMPLE_PASSAGES]
+            return Prepared(question, query, passages, None, True, again=True,
+                            previous_answer=last_answer, conversation=conversation)
         found = self.searcher.search(query, self.course_code, self.mode, limit=config.CHAT_PASSAGES)
         ids = {p.chunk_id for p in found}
         earlier = [p for p in previous if p.chunk_id not in ids and p.path != FACTS_PATH]
@@ -120,6 +140,7 @@ class Chat:
         return Prepared(
             question, query, passages, support_score(found, self.mode),
             is_supported(found, self.mode, self.threshold), previous_answer=last_answer,
+            conversation=conversation,
         )
 
     def rewrite(self, question: str, history: list[tuple[str, str]]) -> str:
@@ -159,7 +180,8 @@ class Chat:
             return iter(())
         return self.llm.stream(
             prompt.system_prompt(self.course_code, hint_level, again=prepared.again),
-            prompt.answer_prompt(prepared.search_query, prepared.passages, prepared.previous_answer),
+            prompt.answer_prompt(prepared.search_query, prepared.passages, prepared.previous_answer,
+                                 prepared.conversation),
         )
 
     def finish(self, prepared: Prepared, raw: str | None) -> Reply:

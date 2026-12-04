@@ -222,6 +222,76 @@ class AgainTest(unittest.TestCase):
                 searcher.search.assert_called_once()
                 self.assertEqual((reply.kind, reply.again), (REFUSAL, False))
 
+    def test_an_example_request_also_searches_for_a_solved_example(self):
+        solved = Passage("tut1", "XY101/tutorial.pdf", "tutorial.pdf", 2, "",
+                         "Solved: phi index for 3 hours of rain ... phi = 0.5 cm/h", "d")
+        searcher = mock.Mock(search=mock.Mock(return_value=[self.first.passages[0], solved]))
+        llm = FakeLLM("From the tutorial: phi = 0.5 cm/h [2].",
+                      rewrite="PREVIOUS: Give a numerical example of the phi index.")
+        reply = Chat(searcher, COURSE, llm, RERANKED, 0.0).reply(
+            "give me a numerical example of that", self.history, previous=self.first.passages)
+        searcher.search.assert_called_once()
+        self.assertEqual((reply.kind, reply.again), (ANSWER, True))
+        self.assertEqual(reply.passages, [solved])  # the course's own solved example, cited
+        system, sent = llm.sent[-1]
+        self.assertIn("solved example", system)
+        self.assertIn("final number", system)
+        self.assertEqual(sent.count("phi index is the rainfall rate"), 1)  # not given twice
+
+    def test_the_example_search_is_capped(self):
+        many = [Passage(f"ex{i}", "XY101/x.pdf", "x.pdf", i, "", "text", "d") for i in range(10)]
+        searcher = mock.Mock(search=mock.Mock(return_value=many))
+        chat_ = Chat(searcher, COURSE, FakeLLM("", rewrite="PREVIOUS: A worked example."), RERANKED, 0.0)
+        prepared = chat_.prepare("a worked example of this", self.history, previous=self.first.passages)
+        self.assertEqual(prepared.passages,
+                         self.first.passages + many[: config.CHAT_EXAMPLE_PASSAGES])
+
+
+class ThreadTest(unittest.TestCase):
+    """The answer gets the conversation, and an error reply does not break the thread."""
+
+    def setUp(self):
+        self.pages = [Passage("p1", "XY101/a.pdf", "a.pdf", 1, "", "Return period T = (N+1)/m.", "d")]
+        self.searcher = mock.Mock(search=mock.Mock(return_value=list(self.pages)))
+
+    def test_after_an_error_reply_the_last_real_answer_is_used(self):
+        # The Ask page leaves the error reply out, so two student messages come together.
+        history = [("student", "What is the return period?"),
+                   ("assistant", "T = (N+1)/m [1]."),
+                   ("student", "give a numerical example")]  # this one got "the AI service is busy"
+        llm = FakeLLM("Example with made-up numbers: T = 11 years [1].",
+                      rewrite="PREVIOUS: Give a numerical example of the return period.")
+        reply = Chat(self.searcher, COURSE, llm, RERANKED, 0.0).reply(
+            "explain the numerical example step by step", history, previous=self.pages)
+        self.assertTrue(reply.again)
+        sent = llm.sent[-1][1]
+        self.assertIn("<previous_answer>\nT = (N+1)/m [1].\n</previous_answer>", sent)
+        self.assertIn("<student>give a numerical example</student>", sent)
+
+    def test_the_answer_gets_the_last_three_questions_and_answers(self):
+        history = []
+        for n in range(1, 6):
+            history += [("student", f"question {n}"), ("assistant", f"answer {n} " + "x" * 3000)]
+        llm = FakeLLM("More [1].", rewrite="A new question about the return period?")
+        Chat(self.searcher, COURSE, llm, RERANKED, 0.0).reply(
+            "and what else?", history, previous=self.pages)
+        sent = llm.sent[-1][1]
+        earlier = sent.split("<earlier_messages>")[1].split("</earlier_messages>")[0]
+        # answer 5 is the previous answer, quoted on its own; before it, six messages
+        self.assertNotIn("question 2", earlier)
+        for n in (3, 4, 5):
+            self.assertIn(f"<student>question {n}</student>", earlier)
+        self.assertIn("<assistant>answer 3 ", earlier)
+        self.assertNotIn("answer 5", earlier)
+        self.assertIn("<previous_answer>\nanswer 5 ", sent)
+        self.assertLess(len(earlier), 6 * config.CHAT_HISTORY_CHARS + 200)  # long answers are cut
+
+    def test_the_first_question_has_no_conversation(self):
+        llm = FakeLLM("T = (N+1)/m [1].")
+        Chat(self.searcher, COURSE, llm, RERANKED, 0.0).reply("What is the return period?")
+        self.assertNotIn("earlier_messages", llm.sent[-1][1])
+        self.assertNotIn("previous_answer", llm.sent[-1][1])
+
 
 class FollowUpTest(unittest.TestCase):
     """Any follow-up sees the previous answer and its pages along with the new search."""

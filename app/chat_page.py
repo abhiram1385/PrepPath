@@ -204,9 +204,13 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
         store=None, facts=None) -> None:
     llm = CountedLLM(engine.llm) if engine.llm is not None else None
     chat = Chat(CachedSearch(engine.searcher), code, llm, facts=facts)
-    history = [(m["role"], m["text"]) for m in messages]
-    last = messages[-1].get("reply") if messages and messages[-1]["role"] == "assistant" else None
-    # The answer above and its pages, for follow-ups; not for the hint steps, which
+    # Error replies ("the AI service is busy") are left out, so the thread goes on
+    # from the last real answer.
+    kept = [m for m in messages if not (m["role"] == "assistant" and m["reply"].kind == ERROR)]
+    history = [(m["role"], m["text"]) for m in kept]
+    answers = [m["reply"] for m in kept if m["role"] == "assistant"]
+    last = answers[-1] if answers else None
+    # The last answer's pages, for follow-ups; not for the hint steps, which
     # ask the same question again on purpose.
     previous = last.passages if last is not None and last.kind in (ANSWER, GENERAL) and not level else []
     messages.append({"role": "student", "text": question, "label": HINT_LABELS.get(level)})

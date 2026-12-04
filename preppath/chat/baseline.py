@@ -94,8 +94,8 @@ def with_retries(ask, sleep=time.sleep, say=print) -> Answer:
     """Ask again after a wait while Gemini is busy (503) or over the free limit (429)."""
     for wait in (*config.COMPARE_RETRY_WAITS, None):
         answer = ask()
-        busy = answer.kind == ERROR and ("503" in answer.text or "free limit" in answer.text
-                                         or "429" in answer.text)
+        busy = answer.kind == ERROR and any(sign in answer.text for sign in
+                                            ("503", "busy", "free limit", "429"))
         if not busy or wait is None:
             return answer
         say(f"    Gemini is busy. Trying again in {wait} seconds...")

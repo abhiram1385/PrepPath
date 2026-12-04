@@ -119,6 +119,40 @@ class GeminiTest(unittest.TestCase):
         with self.assertRaisesRegex(llm.LLMError, "connection"):
             self.make(error=ConnectionError("down")).complete("s", "p")
 
+    def busy_then(self, outcomes):
+        """A model whose calls give these outcomes in turn (an error, or text pieces)."""
+        from google.genai import errors
+
+        gemini, waits = self.make(), []
+        gemini.sleep, gemini.calls = waits.append, 0
+
+        def generate(**kwargs):
+            outcome = outcomes[gemini.calls]
+            gemini.calls += 1
+            for piece in outcome:
+                if isinstance(piece, int):
+                    raise errors.APIError(piece, {"error": {"message": "overloaded"}})
+                yield types.SimpleNamespace(text=piece)
+
+        gemini._client.models.generate_content_stream = generate
+        return gemini, waits
+
+    def test_a_busy_model_is_asked_once_more(self):
+        gemini, waits = self.busy_then([[503], ["Darcy ", "[1]."]])
+        self.assertEqual(gemini.complete("s", "p"), "Darcy [1].")
+        self.assertEqual((gemini.calls, waits), (2, [config.LLM_RETRY_SECONDS]))
+
+    def test_still_busy_or_another_error_is_not_retried_forever(self):
+        cases = (([[503], [503], ["never"]], 2, "busy right now"),
+                 ([[429], ["never"]], 1, "free limit"),
+                 ([["Darcy ", 503], ["never"]], 1, "busy"))  # text already shown: not asked again
+        for outcomes, calls, words in cases:
+            with self.subTest(words=words, calls=calls):
+                gemini, _ = self.busy_then(outcomes)
+                with self.assertRaisesRegex(llm.LLMError, words):
+                    gemini.complete("s", "p")
+                self.assertEqual(gemini.calls, calls)
+
     def test_complete_json_asks_for_json_and_parses_it(self):
         gemini = self.make()
 

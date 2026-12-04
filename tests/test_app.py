@@ -212,6 +212,24 @@ class ChatPageTest(AppTestCase):
         self.assertIn("Explained again from the same pages as the answer above.", [c.value for c in app.caption])
         self.assertNotIn("could not find this", self.markdown(app))
 
+    def test_after_an_error_the_thread_goes_on_from_the_last_answer(self):
+        self.llm = FakeLLM("The phi index is a rainfall rate [1].",
+                           rewrite="PREVIOUS: Give a numerical example of the phi index.")
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0}):
+            app = self.start()
+            self.ask(app, "What is the phi index rainfall rate?")
+            self.llm.fail = True
+            self.ask(app, "give a numerical example of that")
+            self.assertIn("Try again", app.error[0].value)
+            self.llm.fail = False
+            self.ask(app, "explain the numerical example step by step")
+        self.ok(app)
+        system, sent = self.llm.sent[-1]
+        self.assertIn("Mode: explain again", system)
+        self.assertIn("<previous_answer>\nThe phi index is a rainfall rate [1].\n</previous_answer>", sent)
+        self.assertIn("<student>give a numerical example of that</student>", sent)
+        self.assertNotIn("Try again", sent)
+
 
 
 EMAIL = "teststudent9@iitk.ac.in"

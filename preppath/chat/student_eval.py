@@ -91,8 +91,11 @@ def play(chat, chats: list[list[Turn]], say=print, sleep=None,
             turn.sources = [p.source for p in cited if p.path != FACTS_PATH]
             turn.from_facts = any(p.path == FACTS_PATH for p in cited)
             say(f"  {number}. {turn.kind:8} {'ok ' if turn.ok else 'NO '} {turn.question[:70]}")
-            history += [("student", turn.question), ("assistant", reply.text)]
-            previous = reply.passages if reply.kind in (ANSWER, GENERAL) else []
+            # As the Ask page: an error reply is left out and the thread goes on.
+            history.append(("student", turn.question))
+            if reply.kind != ERROR:
+                history.append(("assistant", reply.text))
+                previous = reply.passages if reply.kind in (ANSWER, GENERAL) else []
     return chats
 
 
