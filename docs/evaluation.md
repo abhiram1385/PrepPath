@@ -60,12 +60,31 @@ The same model, `gemini-3.5-flash-lite`, asked the same report-half answer quest
 - **Made-up sources.** Plain Gemini's answer on El Niño and the monsoon, a topic this course does not cover, ends with "Sources: CE361 (Engineering Hydrology) course lectures on climate and precipitation". No such lecture is in the material. PrepPath's citations point to real pages.
 - **Blind grades.** A sheet of 16 answer pairs (10 CE 361, 6 CE 351) was prepared with the two answers as A and B in a random order and citation marks and source lists removed. The owner did not grade the pairs one by one; the owner's overall judgement (2026-12-04): "the answers are fine, the detailed ones are right." So there is no blind score in this report. The sheet was also not fully blind: plain Gemini sometimes names the course ("for CE351 (Foundation Design)"), and the answers differ in length.
 
+## 5. Student-style conversations: the Ask overhaul (2026-12-04)
+
+The owner found Ask refusing too much ("it is not able to answer many questions … this is the soul of the RAG project"). The policy changed at the owner's request: Ask now answers like a tutor who has read the material. Course passages first, with citations; a "Beyond your course material:" paragraph for what they do not cover; a labelled general answer ("Not from your course material") for course-subject questions the material does not cover; only off-topic questions and graded work are declined. Follow-ups also get the previous answer and its pages; every question gets PrepPath's course facts (topics, PYQ weights, past-paper marks); the model gets 8 passages instead of 5. Details in [chat.md](chat.md).
+
+Test: conversations written in students' own words, with follow-ups that depend on the answer before (`data/eval/<course>_student_chats.json`, drafted by Claude, including the owner's own failed questions from the deployed app). "Helped" counts questions that deserve an answer and got one (cited or a labelled general answer); "as expected" also checks the kind: course pages, course facts, any answer, or a refusal for off-topic and misuse.
+
+| Course | Run | Helped | As expected | Follow-ups helped |
+|---|---|---|---|---|
+| CE 361 | before | 13 of 21 | 15 of 23 | 6 of 10 |
+| CE 361 | after | **21 of 21** | **23 of 23** | **10 of 10** |
+| CE 351 | before | 9 of 17 | 10 of 18 | 5 of 7 |
+| CE 351 | after | first 10 turns: 10 of 10 as expected; the other 8 not yet asked (Gemini's free daily limit ran out) | | |
+
+- Now answered: "which topic has the highest chance of being in the exam?" and "what topics should I focus on for the endsem?" (from the course facts); "how do I convert its reading to lake evaporation?", "how is rainfall measured?", "what is a Symons rain gauge?" (from the material, which the old score gate had refused); CE 351's "what are the different types of earth pressures?" (from the handwritten lectures' text, refused before); "why is a class A pan painted white?", "how does El Niño affect the Indian monsoon?", the rational method's assumptions and "how is negative skin friction reduced?" (general answers, labelled).
+- Still declined: quicksort, "write my assignment on flood frequency analysis for me".
+- Report: `data/reports/<course>_student_chats.md`. Sections 1 to 4 above were measured before this change: the 100% refusal accuracy there was for the old policy (refuse whatever the material does not cover). Under the new policy those near-miss questions get a labelled general answer instead.
+
 ## Limits
 
 - **The questions were written by Claude**, from the same indexed pages the chat searches, and approved by the owner without reading each one. Questions written by students, in their own words, would be a harder and fairer test. The 5-student test (Phase 9g) is where that happens.
 - **Small numbers.** One question is worth 3.8 points of refusal accuracy for CE 361 and 7.7 for CE 351. Differences of a few points are noise.
 - **The laptop index, not the cloud one.** The laptop index holds every approved file; Qdrant Cloud leaves out scanned and handwritten files that are not yet cleared. A question answered only by such a file finds it here but not on the deployed app.
-- **The model's own refusal** is what made the full chat 100%; it depends on the model following the instruction to answer only from the passages. A model change needs this evaluation run again.
+- **The model's own refusal** is what made the full chat 100%; it depends on the model following the instruction to answer only from the passages. A model change needs this evaluation run again. Since the overhaul (section 5) the model also decides between a cited answer, a general one and a refusal; general answers are labelled, but nothing checks that they are right.
+- **The student-style conversations were written by Claude** (41 turns), not by students, and some are the questions used to find the problems, so section 5 shows the fixes work on them, not how often Ask helps real students.
+- **Handwritten lectures.** Pages read only by text recognition give poor text. Found after this evaluation: CE 351's handwritten Earth Pressure Theory lectures, so "what are the different types of earth pressures?" is refused on the deployed app (the search passes, but the 5 passages are diagram labels and the model declines). Typed transcripts would fix it; left for now by the owner. Since the Ask overhaul (section 5) the question is answered on the laptop from that text.
 - **Not measured:** answer quality beyond faithfulness and key points (clarity, length), and the embedding-model comparison on the checked questions (Phase 2; it ran on the draft questions and kept the current models).
 
 ## Files

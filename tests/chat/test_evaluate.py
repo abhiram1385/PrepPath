@@ -201,6 +201,35 @@ class CommandTest(unittest.TestCase):
         self.assertIn("answers to grade", out)
         self.assertTrue((self.data / "eval" / f"{COURSE}_faithfulness.csv").exists())
 
+    def test_student_chats_are_played_with_the_course_facts_and_reported_by_label(self):
+        with mock.patch.object(config, "TOPICS_DIR", self.data / "topics"):
+            config.TOPICS_DIR.mkdir()
+            (config.TOPICS_DIR / f"{COURSE}_published.json").write_text(json.dumps({
+                "topics": [{"course_code": COURSE, "topic_id": "t", "name": "Infiltration",
+                            "pyq_weight": 1.0, "study_order": 1}], "questions": []}), encoding="utf-8")
+            (self.data / "eval" / f"{COURSE}_student_chats.json").write_text(json.dumps({"chats": [[
+                {"question": "phi index rainfall rate", "expect": "material"},
+                {"question": "and why?", "expect": "answer"}]]}), encoding="utf-8")
+            llm = FakeLLM("A rate [1].", rewrite="Why is the phi index a rate?")
+            for label in ("before", "after"):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    code = evaluate_chat.main(["chats", "--course", COURSE, "--label", label],
+                                              searcher=self.searcher, llm=llm)
+                self.assertEqual(code, 0)
+                self.assertIn(f"{label}: helped 2 of 2", out.getvalue())
+        self.assertIn("PrepPath course facts", llm.sent[-1][1])
+        asked = len(llm.sent)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):  # a finished run is not asked again
+            self.assertEqual(evaluate_chat.main(["chats", "--course", COURSE, "--label", "after"],
+                                                searcher=self.searcher, llm=llm), 0)
+        self.assertIn("is finished", out.getvalue())
+        self.assertEqual(len(llm.sent), asked)
+        report = (self.data / "reports" / f"{COURSE}_student_chats.md").read_text(encoding="utf-8")
+        self.assertIn("| before | 2 |", report)
+        self.assertIn("| after | 2 |", report)
+
     def test_unknown_course_and_missing_file(self):
         self.assertEqual(self.run_command("NOPE1")[0], 1)
         (self.data / "eval" / f"{COURSE}_answer_questions.csv").unlink()

@@ -6,6 +6,10 @@ nothing inside a document can add links or formatting to the page.
 With a `store` (Phase 4, logged-in students) each question first counts
 against the daily cap in the database, every reply has a report button, and
 errors are logged without the question text.
+
+With `course_data` (the published topics and past-paper questions) every question
+also gets PrepPath's course facts, so "which topic comes most in exams?" is
+answered from the reviewed topic list (preppath/chat/facts.py).
 """
 
 import os
@@ -16,7 +20,8 @@ from dataclasses import dataclass
 import streamlit as st
 
 from preppath import config
-from preppath.chat.chat import ANSWER, ERROR, PAGES, REFUSAL, Chat, Reply
+from preppath.chat.chat import ANSWER, ERROR, GENERAL, PAGES, REFUSAL, Chat, Reply
+from preppath.chat.facts import course_facts
 from preppath.chat.llm import LLMError
 from preppath.chat.prompt import HINT_LABELS
 from preppath.chat.search import RERANKED
@@ -33,11 +38,15 @@ class Engine:
     courses: set  # course codes that have chunks in the index
 
 
-def main(store=None) -> None:
+GENERAL_NOTE = ("Not from your course material: a general answer by the AI. "
+                "Check it against your notes or ask your instructor.")
+
+
+def main(store=None, course_data=None) -> None:
     st.title("PrepPath")
     st.caption(
-        "Ask a doubt about your course. Answers come only from your course "
-        "material and cite the file and page they come from."
+        "Ask a doubt about your course. Answers come from your course material first "
+        "and cite the file and page; anything not from it is labelled."
     )
     try:
         engine = load_engine()
@@ -83,8 +92,24 @@ def main(store=None) -> None:
     if question and question.strip():
         pending = (question.strip(), 1 if hint_mode else None)
     if pending and allowed(store):
-        ask(engine, code, messages, *pending, store=store)
+        ask(engine, code, messages, *pending, store=store, facts=facts_for(course_data, code, store))
         st.rerun()
+
+
+def facts_for(course_data, code: str, store=None):
+    """The course facts passage, built once per course in this session; None without
+    published topics. A failure only leaves the facts out."""
+    if course_data is None:
+        return None
+    kept = st.session_state.setdefault("course_facts", {})
+    if code not in kept:
+        try:
+            kept[code] = course_facts(code, course_data.topics(), course_data.questions(code))
+        except Exception as error:  # the database or the published files
+            if store is not None:
+                store.log_error("course_facts", type(error).__name__)
+            return None
+    return kept[code]
 
 
 def allowed(store) -> bool:
@@ -176,14 +201,14 @@ class CountedLLM:
 
 
 def ask(engine: Engine, code: str, messages: list, question: str, level: int | None,
-        store=None) -> None:
+        store=None, facts=None) -> None:
     llm = CountedLLM(engine.llm) if engine.llm is not None else None
-    chat = Chat(CachedSearch(engine.searcher), code, llm)
+    chat = Chat(CachedSearch(engine.searcher), code, llm, facts=facts)
     history = [(m["role"], m["text"]) for m in messages]
     last = messages[-1].get("reply") if messages and messages[-1]["role"] == "assistant" else None
-    # The pages of the answer above, for "explain that again"; not for the hint steps,
-    # which ask the same question again on purpose.
-    previous = last.passages if last is not None and last.kind == ANSWER and not level else []
+    # The answer above and its pages, for follow-ups; not for the hint steps, which
+    # ask the same question again on purpose.
+    previous = last.passages if last is not None and last.kind in (ANSWER, GENERAL) and not level else []
     messages.append({"role": "student", "text": question, "label": HINT_LABELS.get(level)})
     with st.chat_message("user"):
         st.markdown(plain(question))
@@ -236,13 +261,16 @@ def show(message: dict, last: bool, store=None, code: str = "", number: int = 0)
         if reply.kind == PAGES:
             st.info(reply.text)
         else:
+            if reply.kind == GENERAL:
+                st.warning(GENERAL_NOTE)
             st.markdown(plain(reply.text))
         if reply.kind == ANSWER and getattr(reply, "again", False):  # replies kept from before an update lack it
             st.caption("Explained again from the same pages as the answer above.")
         if reply.kind == ANSWER:
             st.markdown("**Sources**")
         elif reply.passages:
-            st.markdown("**Closest pages**" if reply.kind == REFUSAL else "**Matching pages**")
+            st.markdown({REFUSAL: "**Closest pages**", GENERAL: "**Closest pages in your material**"}
+                        .get(reply.kind, "**Matching pages**"))
         for source, passage in enumerate(reply.passages, start=1):  # not `number`: that names the message
             st.markdown(f"\\[{source}\\] {source_line(passage)}")
             if reply.kind == PAGES:
@@ -257,7 +285,7 @@ def show(message: dict, last: bool, store=None, code: str = "", number: int = 0)
             st.caption("Equations and diagrams are not always captured as text: "
                        "open the page to see them.")
         level = message.get("level")
-        if last and reply.kind == ANSWER and level and level < FULL_SOLUTION:
+        if last and reply.kind in (ANSWER, GENERAL) and level and level < FULL_SOLUTION:
             following = level + 1
             st.button(
                 HINT_LABELS[following],

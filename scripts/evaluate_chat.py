@@ -24,7 +24,7 @@ import os
 import sys
 
 from preppath import config
-from preppath.chat import baseline, evaluate
+from preppath.chat import baseline, evaluate, student_eval
 from preppath.chat.chat import Chat
 from preppath.chat.llm import load_llm
 from preppath.chat.search import RERANKED, Reranker, Searcher
@@ -36,7 +36,9 @@ from preppath.ingest.pipeline import CourseFiles
 
 def main(argv: list[str] | None = None, searcher=None, llm=None) -> int:
     parser = argparse.ArgumentParser(description="PrepPath chat evaluation (laptop only)")
-    parser.add_argument("command", choices=("run", "compare"))
+    parser.add_argument("command", choices=("run", "compare", "chats"))
+    parser.add_argument("--label", default="latest",
+                        help="chats: name of this run in the report, e.g. before or after")
     parser.add_argument("--course", required=True, help="course code, e.g. CE361")
     parser.add_argument("--again", action="store_true",
                         help="compare: ask both systems again instead of reusing the saved answers")
@@ -45,6 +47,8 @@ def main(argv: list[str] | None = None, searcher=None, llm=None) -> int:
     try:
         if args.command == "compare":
             return _compare(args.course, args.again, searcher, llm)
+        if args.command == "chats":
+            return _chats(args.course, args.label, searcher, llm)
         return _run(args.course, searcher, llm)
     except (OSError, ValueError, RuntimeError) as error:  # includes bad question files
         print(f"Stopped: {error}", file=sys.stderr)
@@ -109,6 +113,68 @@ def _compare(course: str, again: bool, searcher, llm) -> int:
               f"{len(s.wrongly_refused)}, wrongly answered {len(s.wrongly_answered)}, errors {s.errors}")
     print(f"Report: {paths['report']}")
     return 0
+
+
+def _chats(course: str, label: str, searcher, llm) -> int:
+    """Student-style conversations (preppath/chat/student_eval.py), saved under a label so
+    runs before and after a change are reported side by side."""
+    if load_courses(config.COURSES_FILE).get(course) is None:
+        print(f"Unknown course {course!r}.", file=sys.stderr)
+        return 1
+    eval_dir = config.DATA_DIR / config.EVAL_DIR.name
+    chats_file = eval_dir / f"{course}_student_chats.json"
+    if not chats_file.exists():
+        print(f"No conversations yet: {chats_file}", file=sys.stderr)
+        return 1
+    chats = student_eval.load_chats(chats_file)
+    results = eval_dir / f"{course}_student_chats_{label}.json"
+    # A run stopped by Gemini's free limit goes on: finished conversations are kept.
+    saved = student_eval.load_results(results) if results.exists() else None
+    if any(not student_eval.finished(saved, number, turns) for number, turns in enumerate(chats)):
+        client = None
+        if searcher is None or llm is None:
+            config.load_env()
+            llm = load_llm()
+            if llm is None:
+                print("The conversations need Gemini: LLM_ALLOWED in config.py and GEMINI_API_KEY in .env.",
+                      file=sys.stderr)
+                return 1
+            client = vector_index.open_local()
+            print("Loading the search models...")
+            searcher = Searcher(client, vector_index.collection_name(config.EMBEDDING_MODEL, config.SPARSE_MODEL),
+                                FastEmbedder(), Reranker())
+        try:
+            chat = Chat(searcher, course, llm, RERANKED, **chat_extras(course))
+            print(f"Playing {len(chats)} conversations ({sum(map(len, chats))} turns)...")
+            student_eval.play(chat, chats, saved=saved)
+        finally:
+            if client is not None:
+                client.close()
+        student_eval.save(chats, results)
+    else:
+        print(f"Every conversation in {results.name} is finished; delete it to ask again.")
+        chats = saved
+    runs = {}
+    for path in sorted(eval_dir.glob(f"{course}_student_chats_*.json"), key=lambda p: p.stat().st_mtime):
+        runs[path.stem.removeprefix(f"{course}_student_chats_")] = student_eval.load_results(path)
+    report = config.DATA_DIR / config.REPORTS_DIR.name / f"{course}_student_chats.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(student_eval.format_report(course, runs), encoding="utf-8")
+    s = student_eval.summary(chats)
+    print(f"{label}: helped {s['helped']} of {s['deserve']}, as expected {s['as_expected']} of {s['turns']}, "
+          f"follow-ups helped {s['follow_ups_helped']} of {s['follow_ups']}")
+    print(f"Report: {report}")
+    return 0
+
+
+def chat_extras(course: str) -> dict:
+    """Extra Chat arguments, as the app gives them: the course facts from the topics
+    and past-paper questions last published from this laptop."""
+    from preppath.chat.facts import course_facts
+    from preppath.topics.publish import PublishedCopy
+
+    published = PublishedCopy(config.TOPICS_DIR)
+    return {"facts": course_facts(course, published.topics(), published.questions(course))}
 
 
 def _run(course: str, searcher, llm) -> int:

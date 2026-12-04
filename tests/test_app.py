@@ -126,15 +126,39 @@ class ChatPageTest(AppTestCase):
         self.assertIn("\\[1\\] infiltration.pdf, page 4", text)
         self.assertIn("read by text recognition", app.warning[0].value)
 
-    def test_refusal_lists_the_closest_pages(self):
-        self.llm = FakeLLM("Should not be called [1].")
-        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 50.0}):
-            app = self.start()
-            self.ask(app, "What is the time complexity of quicksort?")
+    def test_a_general_answer_is_labelled_with_the_closest_pages(self):
+        self.llm = FakeLLM("Not from your course material.\nEl Nino warms the eastern Pacific [1].")
+        app = self.start()
+        self.ask(app, "How does El Nino affect the Indian monsoon?")
         text = self.markdown(app)
-        self.assertIn("could not find this in your course material", text)
-        self.assertIn("**Closest pages**", text)
-        self.assertEqual(self.llm.sent, [])
+        self.assertIn("El Nino warms the eastern Pacific.", text)  # no citation of the material
+        self.assertIn("Not from your course material: a general answer", app.warning[0].value)
+        self.assertIn("**Closest pages in your material**", text)
+        self.assertNotIn("**Sources**", text)
+
+    def test_off_topic_is_refused_without_pages(self):
+        self.llm = FakeLLM("OFF_TOPIC")
+        app = self.start()
+        self.ask(app, "What is the time complexity of quicksort?")
+        text = self.markdown(app)
+        self.assertIn("outside this course", text)
+        self.assertNotIn("pages", text)
+
+    def test_course_facts_are_given_in_laptop_mode(self):
+        config.TOPICS_DIR.mkdir(parents=True)
+        (config.TOPICS_DIR / f"{COURSE}_published.json").write_text(json.dumps({
+            "topics": [{"course_code": COURSE, "topic_id": "t1", "name": "Infiltration", "unit": "Losses",
+                        "pyq_weight": 0.7, "study_order": 1}],
+            "questions": [{"course_code": COURSE, "question_id": "midsem-2024-q-1", "source": "pyq",
+                           "exam_type": "midsem", "year": 2024, "marks": 5, "topic_ids": ["t1"]}],
+        }), encoding="utf-8")
+        self.llm = FakeLLM("Infiltration has the highest PYQ weight [6].")
+        app = self.start()
+        self.ask(app, "which topic has the highest chance of coming in the exam?")
+        sent = self.llm.sent[-1][1]  # the five pages of the stand-in course, then the facts
+        self.assertIn('<passage number="6" source="PrepPath course facts', sent)
+        self.assertIn("Infiltration (Losses; 70.0%; 1 questions; 5.0 marks)", sent)
+        self.assertIn("\\[1\\] PrepPath course facts \\(topics and past-paper marks\\)", self.markdown(app))
 
     def test_hint_mode_climbs_hint_next_step_full_solution(self):
         self.llm = FakeLLM("Think about the rainfall rate [1].")

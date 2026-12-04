@@ -136,7 +136,12 @@ LLM_ALLOWED = True
 LLM_TEMPERATURE = 0.2
 LLM_MAX_OUTPUT_TOKENS = 1024
 RERANK_CANDIDATES = 20  # fused results that the cross-encoder re-orders
-ANSWER_PASSAGES = 5  # passages given to the LLM, and recall@k in the evaluation
+ANSWER_PASSAGES = 5  # recall@k in the evaluation; pages shown under a general answer
+# Passages the chat gives the LLM for a question (2026-12-04: more context so it
+# answers like a tutor who has read the material), plus up to this many pages of the
+# previous answer for a follow-up.
+CHAT_PASSAGES = 8
+CHAT_PREVIOUS_PASSAGES = 4
 CHAT_HISTORY_TURNS = 4  # earlier messages used to rewrite a follow-up question
 # Without an LLM, a message this short that says "it", "this", "and"... is taken
 # as a follow-up and searched together with the student's previous question.

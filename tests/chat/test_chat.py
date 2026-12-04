@@ -1,9 +1,11 @@
 import unittest
 from unittest import mock
 
+from preppath import config
 from preppath.chat import chat
-from preppath.chat.chat import ANSWER, ERROR, PAGES, REFUSAL, Chat
-from preppath.chat.search import RERANKED, Searcher
+from preppath.chat.chat import ANSWER, ERROR, GENERAL, PAGES, REFUSAL, Chat
+from preppath.chat.facts import course_facts
+from preppath.chat.search import RERANKED, Passage, Searcher
 from tests.chat.fakes import COLLECTION, COURSE, FakeLLM, FakeReranker, make_index
 
 
@@ -33,19 +35,58 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(reply.text, "Second passage fact [1]. First passage fact [2].")
         self.assertEqual(len(reply.passages), 2)
 
-    def test_weak_support_refuses_without_calling_the_llm(self):
-        llm = FakeLLM("Should not be used [1].")
-        reply = self.chat(llm, threshold=10.0).reply("What is quicksort?")
-        self.assertEqual(reply.kind, REFUSAL)
-        self.assertEqual(reply.text, chat.REFUSAL_TEXT)
-        self.assertTrue(reply.passages)  # the nearest pages are still shown
-        self.assertEqual(llm.sent, [])
+    def test_weak_support_still_asks_the_model_and_is_recorded(self):
+        # Owner's policy (2026-12-04): the model decides, a weak search is not a refusal.
+        llm = FakeLLM(f"{chat.prompt.GENERAL}\nEvaporation from a lake depends on wind.")
+        reply = self.chat(llm, threshold=10.0).reply("Why does wind speed up lake evaporation?")
+        self.assertEqual(reply.kind, GENERAL)
+        self.assertEqual(reply.text, "Evaporation from a lake depends on wind.")
+        self.assertTrue(reply.passages)  # the nearest pages of the material are still shown
+        self.assertFalse(self.chat(llm, threshold=10.0).prepare("lake evaporation").supported)
 
-    def test_answer_without_valid_citation_or_model_refusal_becomes_refusal(self):
-        for text in ("A confident answer with no source.", "NOT_IN_MATERIAL"):
+    def test_a_general_answer_is_labelled_and_never_cites_the_material(self):
+        for text in ("A confident answer with no source.", "Only an invented source [9].",
+                     f"{chat.prompt.GENERAL}\nThe phi index [1] is a rate."):
             with self.subTest(text=text):
                 reply = self.chat(FakeLLM(text)).reply("phi index rainfall rate")
-                self.assertEqual(reply.kind, REFUSAL)
+                self.assertEqual(reply.kind, GENERAL)
+                self.assertNotIn("[", reply.text)
+                self.assertLessEqual(len(reply.passages), 5)
+
+    def test_off_topic_or_nothing_to_say_is_refused(self):
+        reply = self.chat(FakeLLM(chat.prompt.OFF_TOPIC)).reply("Write quicksort in Python")
+        self.assertEqual((reply.kind, reply.text, reply.passages), (REFUSAL, chat.OFF_TOPIC_TEXT, []))
+        for text in ("NOT_IN_MATERIAL", ""):
+            with self.subTest(text=text):
+                reply = self.chat(FakeLLM(text)).reply("phi index rainfall rate")
+                self.assertEqual((reply.kind, reply.text), (REFUSAL, chat.REFUSAL_TEXT))
+
+    def test_a_partial_answer_keeps_its_beyond_the_material_paragraph(self):
+        raw = f"The phi index is a rainfall rate [1].\n\n{chat.prompt.BEYOND} The W index excludes depression storage."
+        reply = self.chat(FakeLLM(raw)).reply("phi index and W index")
+        self.assertEqual(reply.kind, ANSWER)
+        self.assertIn(chat.prompt.BEYOND, reply.text)
+
+    def test_markdown_bold_and_heading_marks_are_taken_out(self):
+        llm = FakeLLM("## Phi index\nThe **phi index** is a rainfall rate [1].")
+        reply = self.chat(llm).reply("phi index rainfall rate")
+        self.assertEqual(reply.text, "Phi index\nThe phi index is a rainfall rate [1].")
+        self.assertIn("not Markdown", llm.sent[-1][0])
+
+    def test_more_passages_than_the_recall_count_go_to_the_model(self):
+        searcher = mock.Mock(wraps=self.searcher)
+        Chat(searcher, COURSE, FakeLLM("x [1]."), RERANKED, 0.0).reply("phi index")
+        self.assertEqual(searcher.search.call_args.kwargs["limit"], config.CHAT_PASSAGES)
+
+    def test_course_facts_go_with_every_question_and_can_be_cited(self):
+        facts = course_facts(COURSE, [{"course_code": COURSE, "topic_id": "t1", "name": "Infiltration",
+                                       "pyq_weight": 0.6, "study_order": 1, "unit": "Losses"}], [])
+        llm = FakeLLM("Infiltration has the highest weight [1].")
+        chat_ = Chat(mock.Mock(search=mock.Mock(return_value=[])), COURSE, llm, RERANKED, 0.0, facts=facts)
+        reply = chat_.reply("which topic comes most in exams?")
+        self.assertEqual((reply.kind, reply.passages), (ANSWER, [facts]))
+        self.assertIn("PrepPath course facts", llm.sent[-1][1])
+        self.assertIn("Infiltration (Losses; 60.0%", llm.sent[-1][1])
 
     def test_without_llm_the_best_pages_are_shown(self):
         reply = self.chat(None).reply("class A pan diameter")
@@ -157,19 +198,52 @@ class AgainTest(unittest.TestCase):
         llm = FakeLLM("Something with no source.", rewrite="PREVIOUS: Explain the phi index simply.")
         reply = Chat(self.searcher, COURSE, llm, RERANKED, 0.0).reply(
             "explain that more simply", self.history, previous=self.first.passages)
-        self.assertEqual(reply.kind, REFUSAL)
+        self.assertEqual(reply.kind, GENERAL)  # shown with the label, not as from the material
 
     def test_a_new_question_or_no_previous_answer_goes_through_the_search(self):
         cases = (
-            ("and what is quicksort?", FakeLLM("Off topic [1].", rewrite="What is quicksort?"), self.first.passages),
-            ("explain that more simply", FakeLLM("Off topic [1].", rewrite="PREVIOUS: Explain it simply."),
+            ("and what is quicksort?", FakeLLM("OFF_TOPIC", rewrite="What is quicksort?"), self.first.passages),
+            ("explain that more simply", FakeLLM("OFF_TOPIC", rewrite="PREVIOUS: Explain it simply."),
              []),  # the last reply was not an answer
         )
         for question, llm, previous in cases:
             with self.subTest(previous=bool(previous)):
-                reply = Chat(self.searcher, COURSE, llm, RERANKED, 1000.0).reply(
+                searcher = mock.Mock(wraps=self.searcher)
+                reply = Chat(searcher, COURSE, llm, RERANKED, 1000.0).reply(
                     question, self.history, previous=previous)
+                searcher.search.assert_called_once()
                 self.assertEqual((reply.kind, reply.again), (REFUSAL, False))
+
+
+class FollowUpTest(unittest.TestCase):
+    """Any follow-up sees the previous answer and its pages along with the new search."""
+
+    def setUp(self):
+        self.client, embedder = make_index()
+        self.addCleanup(self.client.close)
+        self.searcher = Searcher(self.client, COLLECTION, embedder, FakeReranker())
+        self.first = Chat(self.searcher, COURSE, FakeLLM("A class A pan is 1220 mm wide [1]."),
+                          RERANKED, 0.0).reply("class A pan diameter")
+        self.history = [("student", "class A pan diameter"), ("assistant", self.first.text)]
+
+    def test_the_previous_pages_and_answer_are_given_with_the_new_search(self):
+        found = [p for p in self.first.passages]  # a search that finds nothing new
+        llm = FakeLLM("It converts pan to lake evaporation [1].",
+                      rewrite="How is class A pan evaporation converted to lake evaporation?")
+        searcher = mock.Mock(search=mock.Mock(return_value=[]))
+        reply = Chat(searcher, COURSE, llm, RERANKED, 0.0).reply(
+            "how do we convert it to lake evaporation?", self.history, previous=found)
+        self.assertEqual((reply.kind, reply.passages, reply.again), (ANSWER, found, False))
+        sent = llm.sent[-1][1]
+        self.assertIn("<previous_answer>\nA class A pan is 1220 mm wide [1].\n</previous_answer>", sent)
+
+    def test_pages_already_found_are_not_given_twice_and_are_capped(self):
+        many = [Passage(f"old{i}", "XY101/x.pdf", "x.pdf", i, "", "text", "d") for i in range(10)]
+        searcher = mock.Mock(search=mock.Mock(return_value=many[:2]))
+        chat_ = Chat(searcher, COURSE, FakeLLM("", rewrite="Why is that?"), RERANKED, 0.0)
+        prepared = chat_.prepare("why is that?", self.history, previous=many)
+        self.assertEqual([p.chunk_id for p in prepared.passages],
+                         [p.chunk_id for p in many[: 2 + config.CHAT_PREVIOUS_PASSAGES]])
 
 
 if __name__ == "__main__":

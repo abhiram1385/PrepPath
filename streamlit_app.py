@@ -74,9 +74,9 @@ def show(page: str, store, chat_store) -> None:
     elif page == PRACTICE:
         practice_page.main(store)
     elif chat_store is None:  # laptop mode: the chat without the daily cap or reports
-        chat_page.main()
+        chat_page.main(course_data=store)
     else:
-        chat_page.main(chat_store)
+        chat_page.main(chat_store, course_data=store)
 
 
 def choose_page(pages: tuple[str, ...] = PAGES) -> str:

@@ -11,18 +11,32 @@ The chat runs on your laptop, on the local search index from [indexing.md](index
 Pick a course and type a doubt. For each question the app:
 
 1. rewrites a short follow-up ("and its units?") into a full question, using the last few messages;
-2. searches only that course's chunks: keyword and meaning search, merged by our own fusion, then re-ordered by a reranker;
-3. checks the best reranker score against `REFUSAL_THRESHOLDS` in `preppath/config.py`. Below it, the app says the material does not cover the question and lists the closest pages;
-4. otherwise asks the LLM to answer from the top 5 passages only, citing them as [1], [2]. Citations to passages that were not given are removed; an answer with no valid citation becomes a refusal;
-5. lists the cited pages with links to the file in Drive. Pages read by text recognition, or with equations and diagrams, come with a note to check the page.
+2. searches only that course's chunks: keyword and meaning search, merged by our own fusion, then re-ordered by a reranker. The best `CHAT_PASSAGES` (8) go to the model;
+3. adds the pages of the previous answer (up to `CHAT_PREVIOUS_PASSAGES`) and the previous answer itself, so a follow-up can build on it, and PrepPath's **course facts** (below);
+4. asks the LLM to answer like a tutor who has read the material (the owner's policy since 2026-12-04, below);
+5. checks the citations: citations to passages that were not given are removed;
+6. lists the cited pages with links to the file in Drive. Pages read by text recognition, or with equations and diagrams, come with a note to check the page.
+
+**What kind of reply** (`preppath/chat/prompt.py`, `preppath/chat/chat.py`, owner's decision of 2026-12-04: "it should first tell that it's not from the material but it should answer the question like an LLM would"):
+
+| The material… | Reply |
+|---|---|
+| answers the question | An answer citing the pages, `[1]`, `[2]` |
+| answers part of it | The cited answer, then a paragraph "Beyond your course material:" with no citations |
+| does not answer it, but it is about the course's subject | A **general answer**: the label "Not from your course material: a general answer by the AI; check it against your notes or ask your instructor", the answer, and the closest pages of the material |
+| is beside the point: the question is off-topic (programming, geography…) or asks for graded work to hand in | Declined, with no pages |
+
+An answer the model wrote with no valid citation is shown as a general answer, never as one from the material. The reranker score is still worked out and kept (`Reply.support`), but it no longer stops the model: before 2026-12-04 a score below `REFUSAL_THRESHOLDS` refused at once, which refused course questions the material covers in other words (see the student-style conversations below).
+
+**Course facts** (`preppath/chat/facts.py`): one extra passage, cited as "PrepPath course facts", built from the published topics and past-paper questions: each topic's unit, PYQ weight, number of past-paper questions and marks, the highest weights, and the topics asked most in midsem and endsem papers. So "which topic has the highest chance of coming in the exam?" gets an answer from the reviewed topic list. The deployed app reads them from Supabase, laptop mode from `data/topics/<course>_published.json`.
 
 **Hint mode** (the toggle): the first reply is a hint; a button asks for the next step, then the full solution.
 
-**Explaining the answer again** (2026-12-04): when the rewrite in step 1 finds that a follow-up only asks to have the previous answer explained again ("explain that more simply", "give me an example", "I don't understand, step by step"), the search is skipped. The LLM gets the previous answer and the pages it cited, and may rephrase, simplify or give an example from them, citing the same pages; made-up numbers in an example are labelled "Example with made-up numbers". The citation check of step 4 still applies, and the reply carries the note "Explained again from the same pages as the answer above". A follow-up that asks anything new ("how is it reduced?") goes through the search and the refusal check as before. Without the model's rewrite, a short message with words like "simpler", "example" or "don't understand" is treated the same way.
+**Explaining the answer again** (2026-12-04): when the rewrite in step 1 finds that a follow-up only asks to have the previous answer explained again ("explain that more simply", "give me an example", "I don't understand, step by step"), the search is skipped. The LLM gets the previous answer and its pages, and may rephrase, simplify or give an example from them, citing the same pages; made-up numbers in an example are labelled "Example with made-up numbers". The citation check still applies, and the reply carries the note "Explained again from the same pages as the answer above". A follow-up that asks anything new ("how is it reduced?") gets a new search plus the previous answer and its pages (step 3). Without the model's rewrite, a short message with words like "simpler", "example" or "don't understand" is treated the same way.
 
 ### Answers are off for now
 
-`LLM_ALLOWED = True` in `preppath/config.py` since 2026-12-02, when the owner allowed Gemini (see [evidence.md](evidence.md)). Answers are written only when `GEMINI_API_KEY` is set; without it, or with `LLM_ALLOWED = False`, the app shows the pages that best match the question instead. Search, refusal and links work the same way.
+`LLM_ALLOWED = True` in `preppath/config.py` since 2026-12-02, when the owner allowed Gemini (see [evidence.md](evidence.md)). Answers are written only when `GEMINI_API_KEY` is set; without it, or with `LLM_ALLOWED = False`, the app shows the pages that best match the question instead. Search and links work the same way.
 
 To switch answers on, after that decision:
 
@@ -59,7 +73,7 @@ The report, `data/reports/CE361_chat_eval.md`, compares dense, hybrid, and hybri
 | Refusal threshold | Tuned on the tune half |
 | Refusal accuracy | Share of answer-set questions where answering or refusing was right |
 
-Copy the tuned threshold for the setup you use into `REFUSAL_THRESHOLDS`.
+Copy the tuned threshold for the setup you use into `REFUSAL_THRESHOLDS`. Since 2026-12-04 the app records the score against it but no longer refuses below it (see above); the measure stays as a check of the search.
 
 ### Faithfulness
 
@@ -90,10 +104,17 @@ Both systems answer the report-half questions of the answer set. Plain Gemini ge
 
 The answers are saved in `data/eval/CE361_comparison.json`; running the command again reuses them and only rebuilds the report (`--again` asks both systems again). The blind sheet is `data/eval/CE361_blind_grades.csv`, with answers A and B in a random order and citation marks and source lists taken out; which system wrote A is in `CE361_blind_key.json`, so do not open that file before grading. Grade on the checking page ("Blind answer pairs"), then run the command again. The report is `data/reports/CE361_comparison.md`. A busy Gemini (503, 429) is asked again after `COMPARE_RETRY_WAITS`.
 
+### Student-style conversations (2026-12-04)
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.evaluate_chat chats --course CE361 --label after
+```
+
+Plays the conversations in `data/eval/<course>_student_chats.json` (questions in students' own words, with follow-ups that depend on the answer before) through the chat as the Ask page does, with the course facts. Each turn says what it expects: `material` (an answer citing course pages), `facts` (an answer citing the course facts), `answer` (any useful answer, general ones included) or `refuse` (off-topic or graded work). The results are saved under the label (`data/eval/<course>_student_chats_<label>.json`), and the report `data/reports/<course>_student_chats.md` shows every saved run side by side. The code is `preppath/chat/student_eval.py`.
+
 ## Limitations
 
 - The key-point measure matches words, not meaning: an answer that says the same thing in other words scores lower. The blind grades are the real check.
-- The index is local. The deployed app has no index until Phase 4.
 - Equations in typed PDFs are not read as text (see [indexing.md](indexing.md)), so answers about a formula may cite the right page without quoting it.
 - Without the LLM there is no rewriting by the model: a short follow-up is joined to the previous question by a simple rule.
-- No login or daily limits yet (Phase 4).
+- A general answer is the model's own knowledge: it is labelled, but nothing checks that it is right.

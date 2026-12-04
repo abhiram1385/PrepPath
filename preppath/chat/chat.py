@@ -1,12 +1,19 @@
-"""One doubt, from question to cited answer or refusal (our own code).
+"""One doubt, from question to answer (our own code).
 
-    rewrite follow-up -> search -> refuse if support is weak -> answer with LLM
-    -> check citations -> refuse if nothing valid is cited
+    rewrite follow-up -> search (plus the previous answer's pages and the course
+    facts) -> answer with the LLM -> check citations -> label the reply
 
-A follow-up that only asks to explain the previous answer again ("more simply",
-"give an example") skips the search: the model gets the previous answer and the
-pages it cited, and the citations are checked as usual. New facts always go
-through the search and the refusal check.
+The model answers like a tutor who has read the course material (owner's decision,
+2026-12-04): from the passages first, citing them; what the passages do not cover
+goes in a paragraph marked "Beyond your course material:"; a question on the
+course's subject that the material does not cover at all gets a general answer
+labelled "Not from your course material" (kind GENERAL); only off-topic questions
+and requests to do graded work are refused. An answer with no valid citation is
+shown as a general answer, never as one from the material.
+
+A follow-up gets the previous answer and its pages along with the new search. A
+follow-up that only asks to explain the previous answer again ("more simply",
+"give an example") uses just those pages, with no new search.
 
 Without an LLM (not allowed yet, or no key) the reply lists the best-matching
 pages instead of an answer, so the chat still helps and nothing is sent away.
@@ -18,10 +25,12 @@ from dataclasses import dataclass, field
 
 from preppath import config
 from preppath.chat import citations, prompt
+from preppath.chat.facts import FACTS_PATH
 from preppath.chat.llm import LLMError
 from preppath.chat.search import RERANKED, Passage, is_supported, support_score
 
 ANSWER, REFUSAL, PAGES, ERROR = "answer", "refusal", "pages", "error"
+GENERAL = "general"  # an answer that is not from the course material, labelled as such
 # Pages read by OCR or with little text may have equations or diagrams wrong.
 CHECK_PAGE_FLAGS = ("ocr", "garbled", "little_text", "empty")
 FOLLOW_UP = re.compile(r"^(and|also|what about|how about|why|so)\b|\b(it|its|this|that|these|those|they|them)\b", re.I)
@@ -31,12 +40,17 @@ AGAIN_RULE = re.compile(
     r"|explain (it|this|that) (again|more)|what do you mean|(don'?t|did ?n'?t|do not) (understand|get))\b",
     re.I,
 )
+BOLD = re.compile(r"\*\*|^#{1,6}[ \t]+", re.M)  # Markdown bold and heading marks
 # Words that point back at the answer above.
 POINTS_BACK = re.compile(r"\b(it|its|this|that|these|those|them|above|your answer)\b", re.I)
 
 REFUSAL_TEXT = (
     "I could not find this in your course material, so I will not guess. "
     "The closest pages are listed below in case they help."
+)
+OFF_TOPIC_TEXT = (
+    "That is outside this course, or asks me to do graded work for you, so I will not "
+    "answer it here. Ask me anything about the course and I will explain it."
 )
 PAGES_TEXT = (
     "AI answers are switched off for now, so here are the pages of your course "
@@ -57,9 +71,9 @@ class Prepared:
 
 @dataclass
 class Reply:
-    kind: str  # ANSWER, REFUSAL, PAGES or ERROR
+    kind: str  # ANSWER, GENERAL, REFUSAL, PAGES or ERROR
     text: str
-    passages: list[Passage]  # cited passages for ANSWER, else the nearest ones
+    passages: list[Passage]  # cited passages for ANSWER, else the nearest pages of the material
     search_query: str = ""
     support: float | None = None
     check_pages: list[Passage] = field(default_factory=list)  # cited, read imperfectly
@@ -68,29 +82,36 @@ class Reply:
 
 class Chat:
     def __init__(self, searcher, course_code: str, llm=None, mode: str = RERANKED,
-                 threshold: float | None = None):
+                 threshold: float | None = None, facts: Passage | None = None):
+        """facts: PrepPath's course facts (preppath/chat/facts.py), given with every question."""
         self.searcher = searcher
         self.course_code = course_code
         self.llm = llm
         self.mode = mode
         self.threshold = threshold
+        self.facts = facts
 
     def prepare(self, question: str, history: list[tuple[str, str]] = (),
                 previous: list[Passage] = ()) -> Prepared:
-        """previous: the pages cited by the last answer, if the last reply was an answer.
-        A request to explain that answer again is answered from those pages, with no
-        new search: they already passed the refusal check and the citation check."""
+        """previous: the pages of the last reply when it was an answer (or a general
+        answer). A follow-up gets them, and the previous answer, along with the new
+        search; a request to explain that answer again gets only them."""
         question = question.strip()[: config.MAX_QUESTION_CHARS]
         history = list(history)
         query, again = self.understand(question, history)
-        last_answer = history[-1][1] if history and history[-1][0] == "assistant" else ""
+        last_answer = history[-1][1] if history and history[-1][0] == "assistant" and previous else ""
         if again and previous and last_answer:
             return Prepared(question, query, list(previous), None, True,
                             again=True, previous_answer=last_answer)
-        passages = self.searcher.search(query, self.course_code, self.mode)
+        found = self.searcher.search(query, self.course_code, self.mode, limit=config.CHAT_PASSAGES)
+        ids = {p.chunk_id for p in found}
+        earlier = [p for p in previous if p.chunk_id not in ids and p.path != FACTS_PATH]
+        passages = found + earlier[: config.CHAT_PREVIOUS_PASSAGES]
+        if self.facts is not None:
+            passages.append(self.facts)
         return Prepared(
-            question, query, passages, support_score(passages, self.mode),
-            is_supported(passages, self.mode, self.threshold),
+            question, query, passages, support_score(found, self.mode),
+            is_supported(found, self.mode, self.threshold), previous_answer=last_answer,
         )
 
     def rewrite(self, question: str, history: list[tuple[str, str]]) -> str:
@@ -126,7 +147,7 @@ class Chat:
 
     def stream(self, prepared: Prepared, hint_level: int | None = None) -> Iterator[str]:
         """Raw answer text as it arrives. Call finish() on the joined text after."""
-        if self.llm is None or not prepared.supported:
+        if self.llm is None:
             return iter(())
         return self.llm.stream(
             prompt.system_prompt(self.course_code, hint_level, again=prepared.again),
@@ -135,13 +156,24 @@ class Chat:
 
     def finish(self, prepared: Prepared, raw: str | None) -> Reply:
         base = dict(search_query=prepared.search_query, support=prepared.support, again=prepared.again)
-        if not prepared.supported:
-            return Reply(REFUSAL, REFUSAL_TEXT, prepared.passages, **base)
+        # The nearest pages of the material, shown under a general answer or a refusal.
+        nearest = [p for p in prepared.passages if p.path != FACTS_PATH][: config.ANSWER_PASSAGES]
         if self.llm is None:
-            return Reply(PAGES, PAGES_TEXT, prepared.passages, **base)
-        checked = citations.check(raw or "", len(prepared.passages))
-        if checked.refused:
-            return Reply(REFUSAL, REFUSAL_TEXT, prepared.passages, **base)
+            return Reply(PAGES, PAGES_TEXT, nearest, **base)
+        # The page shows answers as plain text: bold marks would show as asterisks.
+        raw = BOLD.sub("", raw or "").strip()
+        if raw.startswith(prompt.OFF_TOPIC):
+            return Reply(REFUSAL, OFF_TOPIC_TEXT, [], **base)
+        general = raw.startswith(prompt.GENERAL)
+        if general:
+            raw = raw[len(prompt.GENERAL):].strip()
+        checked = citations.check(raw, len(prepared.passages))
+        if not raw or prompt.NOT_IN_MATERIAL in raw:
+            return Reply(REFUSAL, REFUSAL_TEXT, nearest, **base)
+        if general or not checked.cited:
+            # Not from the material: shown with a label, never with the passages as its sources.
+            text = re.sub(r"[ \t]+([.,;:])", r"\1", citations.MARK.sub("", raw)).strip()
+            return Reply(GENERAL, text, nearest, **base)
         cited = [prepared.passages[n - 1] for n in checked.cited]
         # Renumber so the citations shown match the list of sources shown.
         text = citations.MARK.sub(
