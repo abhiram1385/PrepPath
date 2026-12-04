@@ -263,7 +263,7 @@ def show(message: dict, last: bool, store=None, code: str = "", number: int = 0)
         else:
             if reply.kind == GENERAL:
                 st.warning(GENERAL_NOTE)
-            st.markdown(plain(reply.text))
+            st.markdown(keep_lines(plain(reply.text)))
         if reply.kind == ANSWER and getattr(reply, "again", False):  # replies kept from before an update lack it
             st.caption("Explained again from the same pages as the answer above.")
         if reply.kind == ANSWER:
@@ -333,6 +333,21 @@ def source_line(passage) -> str:
 def excerpt(text: str, limit: int = 300) -> str:
     text = " ".join(text.split())
     return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " …"
+
+
+LIST_ITEM = re.compile(r"^\s*(-|\d+[.)])\s")
+
+
+def keep_lines(text: str) -> str:
+    """Markdown joins lines that are not separated by a blank line, and runs a line
+    after a list into the last item. Keep the model's lines: a blank line between any
+    two lines, except between items of one list."""
+    out = []
+    for line in text.split("\n"):
+        if out and out[-1].strip() and line.strip() and not (LIST_ITEM.match(out[-1]) and LIST_ITEM.match(line)):
+            out.append("")
+        out.append(line)
+    return "\n".join(out)
 
 
 def plain(text: str) -> str:

@@ -126,6 +126,26 @@ class CheckTest(unittest.TestCase):
         self.assertEqual([c.name for c in checks if not c.passed], [])
         self.assertGreaterEqual(len(checks), 14)
 
+    def test_a_wrong_test_login_is_a_plain_failure(self):
+        make = factory(Strict())
+
+        def wrong_password():
+            client = make()
+
+            def refuse(credentials):
+                if credentials["email"] == USERS[1][0]:
+                    raise Refused("Invalid login credentials")
+                return types.SimpleNamespace(user=types.SimpleNamespace(id=credentials["email"]))
+            client.auth.sign_in_with_password = refuse
+            return client
+
+        checks = check_supabase.run_checks(wrong_password, USERS)
+        last = checks[-1]
+        self.assertEqual((last.name, last.passed), ("test user 2 can log in", False))
+        self.assertIn("Invalid login credentials", last.detail)
+        self.assertIn("TEST_USER_2_PASSWORD", last.detail)
+        self.assertTrue(all(c.passed for c in checks[:-1]))  # the visitor checks still ran
+
     def test_leaks_are_reported(self):
         checks = check_supabase.run_checks(factory(Leaky()), USERS)
         failed = {c.name for c in checks if not c.passed}

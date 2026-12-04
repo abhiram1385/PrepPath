@@ -41,6 +41,14 @@ AGAIN_RULE = re.compile(
     re.I,
 )
 BOLD = re.compile(r"\*\*|^#{1,6}[ \t]+", re.M)  # Markdown bold and heading marks
+STAR_BULLET = re.compile(r"^([ \t]*)\*[ \t]+", re.M)  # "* item" becomes "- item"
+# *word* emphasis; not a * between numbers or names ("a * b", "2*3", "x*y*z").
+ITALIC = re.compile(r"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])")
+
+
+def plain_marks(text: str) -> str:
+    """The page shows answers as plain text, so Markdown marks would show as asterisks."""
+    return ITALIC.sub(r"\1", STAR_BULLET.sub(r"\1- ", BOLD.sub("", text)))
 # Words that point back at the answer above.
 POINTS_BACK = re.compile(r"\b(it|its|this|that|these|those|them|above|your answer)\b", re.I)
 
@@ -160,8 +168,7 @@ class Chat:
         nearest = [p for p in prepared.passages if p.path != FACTS_PATH][: config.ANSWER_PASSAGES]
         if self.llm is None:
             return Reply(PAGES, PAGES_TEXT, nearest, **base)
-        # The page shows answers as plain text: bold marks would show as asterisks.
-        raw = BOLD.sub("", raw or "").strip()
+        raw = plain_marks(raw or "").strip()
         if raw.startswith(prompt.OFF_TOPIC):
             return Reply(REFUSAL, OFF_TOPIC_TEXT, [], **base)
         general = raw.startswith(prompt.GENERAL)

@@ -126,6 +126,13 @@ class ChatPageTest(AppTestCase):
         self.assertIn("\\[1\\] infiltration.pdf, page 4", text)
         self.assertIn("read by text recognition", app.warning[0].value)
 
+    def test_the_models_lines_are_kept_and_a_list_ends_before_the_next_sentence(self):
+        text = "Rates:\n- Hour 1: 1.0 cm/hr\n  - nested\n- Hour 4: 0.5 cm/hr\nSuppose the runoff is 2 cm.\nNext line."
+        self.assertEqual(chat_page.keep_lines(text),
+                         "Rates:\n\n- Hour 1: 1.0 cm/hr\n  - nested\n- Hour 4: 0.5 cm/hr\n\n"
+                         "Suppose the runoff is 2 cm.\n\nNext line.")
+        self.assertEqual(chat_page.keep_lines("One.\n\nTwo."), "One.\n\nTwo.")  # no extra blank lines
+
     def test_a_general_answer_is_labelled_with_the_closest_pages(self):
         self.llm = FakeLLM("Not from your course material.\nEl Nino warms the eastern Pacific [1].")
         app = self.start()

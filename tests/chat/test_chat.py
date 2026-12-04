@@ -73,6 +73,14 @@ class ChatTest(unittest.TestCase):
         self.assertEqual(reply.text, "Phi index\nThe phi index is a rainfall rate [1].")
         self.assertIn("not Markdown", llm.sent[-1][0])
 
+    def test_single_asterisks_and_star_bullets_become_plain_text(self):
+        self.assertEqual(chat.plain_marks("Only rain *above* it runs off.\n* first\n  * nested"),
+                         "Only rain above it runs off.\n- first\n  - nested")
+        for maths in ("Q = C * i * A", "2*3*4", "x*y", "a ** b"):  # not emphasis (** is bold, removed)
+            with self.subTest(maths=maths):
+                self.assertNotIn("above", chat.plain_marks(maths))
+                self.assertEqual(chat.plain_marks(maths).count("*"), maths.replace("**", "").count("*"))
+
     def test_more_passages_than_the_recall_count_go_to_the_model(self):
         searcher = mock.Mock(wraps=self.searcher)
         Chat(searcher, COURSE, FakeLLM("x [1]."), RERANKED, 0.0).reply("phi index")

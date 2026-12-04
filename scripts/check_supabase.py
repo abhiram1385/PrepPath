@@ -85,8 +85,18 @@ def run_checks(make_client, users) -> list[Check]:
 
     (email_a, password_a), (email_b, password_b) = users
     a, b = make_client(), make_client()
-    user_a = a.auth.sign_in_with_password({"email": email_a, "password": password_a}).user
-    user_b = b.auth.sign_in_with_password({"email": email_b, "password": password_b}).user
+    signed_in = []
+    for number, (client, email, password) in enumerate(((a, email_a, password_a), (b, email_b, password_b)), 1):
+        try:
+            signed_in.append(client.auth.sign_in_with_password({"email": email, "password": password}).user)
+        except Exception as error:  # a wrong .env value, not a protection problem
+            checks.append(Check(
+                f"test user {number} can log in", False,
+                f"{getattr(error, 'message', None) or error}. Check TEST_USER_{number}_EMAIL and "
+                f"TEST_USER_{number}_PASSWORD in .env: the full address and the exact password, "
+                "with no quotes or < >. The student checks were not run."))
+            return checks
+    user_a, user_b = signed_in
     name_a, name_b = email_a.split("@")[0], email_b.split("@")[0]
 
     a.table("students").upsert({"username": name_a}, on_conflict="user_id").execute()
