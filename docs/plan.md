@@ -16,6 +16,41 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 7 | Diagnosis, practice and planner | Done, approved on 2026-12-03. Short tasks moved whole to the next day: later |
 | 8 | Mock paper | Done, approved on 2026-12-03. Two-account check (with mock attempts) passed 2026-12-04 |
 | 9 | Complete and ship | Plan approved 2026-12-03; 9a (admin page) done and checked on the deployed app; 9b (one ingestion command) done, real dry run on CE 361; 9c (end-to-end test and CI) built, first GitHub run failed on a Windows-only call (fixed); 9d (monitoring and backup) done: monitoring checked on the deployed app, a real backup restored into an empty copy with every table's rows matching; 9e (CE 351) done and checked on the deployed app; 9f (evaluation) done, report in evaluation.md, approved by the owner on 2026-12-04; Ask overhaul (2026-12-04, owner's request) and its follow-up fixes deployed and approved by the owner on 2026-12-04; 9g: two-account check passed; closed by the owner on 2026-12-05 after two friends used the app and found it useful (informal, no quiz; kit in student_test.md); 9h documents drafted 2026-12-04 (add_course.md, architecture.md, limitations.md, demo.md), demo video by the owner |
+| 10 | Agentic Ask | Plan drafted 2026-12-05, waiting for the owner's approval |
+
+## Phase 10 plan: agentic Ask (drafted 2026-12-05, waiting for approval)
+
+Owner's request (2026-12-05): "what should we add to make our project agentic rag enabled", then "Write the plan" after the suggestion below. This goes beyond the spec, so it is a phase of its own.
+
+**What changes.** Ask today is a fixed pipeline: our code runs rewrite, search, answer and check in the same order every time. In agentic Ask, Gemini may also call tools and decide again after seeing each result, within a cap, before it answers. Our code still owns everything around it: which tools exist, their limits, the course, the citation check and the reply kinds.
+
+**Why, honestly.** The current pipeline already does well on our tests (recall@5 100% and 93%, every student-style turn as expected), so the gain is at the edges: numbers worked out exactly instead of by the model, a second search when the first finds the wrong pages, and past-paper questions on request. Each is measured before and after (step 10f), and the agent stays off on the deployed app unless the numbers support it.
+
+**Design**
+
+1. **Search first, as now.** The rewrite and the first search (8 passages, course facts, the previous answer and its pages) stay the same. Gemini then gets the passages and three tools. A question it can answer at once costs the same Gemini calls as today (rewrite + answer).
+2. **The loop (our own code, no LangChain).** Each turn, Gemini either answers (streamed to the page, as now) or calls tools. Our code runs each call, adds the result, and asks again. At most `AGENT_MAX_STEPS` (3) tool turns; after that the tools are switched off for the last turn, so it must answer. Gemini's own automatic function running is switched off: only our code runs tools.
+3. **Three tools.**
+   - `search_course(query)`: the same hybrid search and reranker, only in the course chosen on the page (Gemini cannot choose the course), up to `AGENT_SEARCH_PASSAGES` (4) new passages, numbered after the ones already given so they can be cited like any passage. The query is cut to `AGENT_QUERY_CHARS`.
+   - `calculate(expression)`: our restricted calculator (`preppath/practice/calc.py`: parsed, never run as code). Returns the number, or the calculator's error so Gemini can correct the expression.
+   - `past_papers(topic)`: the course's published past-paper questions on a topic from the published topic list (year, exam, marks, question text), given as one numbered passage ("PrepPath past papers"), like the course facts.
+4. **What the student sees.** A small line under the answer when tools were used, e.g. "Searched again: active passive earth pressure · Calculated: 1 − (1 − 1/25)^10 = 0.335 · Past papers: Return period". Saved with the chat (no migration needed: chats are JSON). Every mode gets the tools (answer, explain again, hint steps); the hint ladder's own buttons are unchanged.
+5. **Safety.** Tool inputs from Gemini are data: length caps, the course fixed by the page, topics matched against the published list, expressions only through the calculator. Tool results are quoted like passages, so text inside them cannot pose as instructions. A passage that tries to make Gemini call tools can at most cause a few more searches, within the cap. Nothing Gemini writes is run as code.
+6. **Switch and limits.** `AGENT_ENABLED` in `config.py` turns the loop on or off; off is exactly today's Ask. Worst case per answer: rewrite + 4 Gemini turns, against today's 2 calls; the monitoring page already counts model calls per answer.
+
+**Steps**
+
+1. **10a. Check the API.** The current function-calling page documents Google's newer Interactions API, not the `generate_content` calls PrepPath uses (checked below). One small real call on the laptop with `gemini-3.5-flash-lite`: declare a tool, switch off automatic calling, get a function call, send the result back with the model's turn unchanged (thought signatures), and get the final answer, streamed. Findings recorded under "Checked on 2026-12-05". If it does not work reliably, stop and report before building.
+2. **10b. Baseline (before).** A numericals check: the approved generated numerical questions with checked answers (about 40 for CE 361, 49 for CE 351) asked through Ask; a reply counts as right if its final number matches the answer within `NUMERIC_TOLERANCE`. Run with `AGENT_ENABLED = False`, plus calls and time per answer. Free-tier limits: run in batches over two days if needed.
+3. **10c. Tools.** `preppath/chat/tools.py`: the declarations and our runners, with tests (caps, the course fixed, bad expressions, unknown topics, quoting).
+4. **10d. The loop.** In `preppath/chat/llm.py` (Gemini with tools, retries as now) and `preppath/chat/chat.py` (the loop, the cap, numbering new passages, the citation check over all passages). The test model (`FakeLLM`) learns to script tool calls; tests for every branch: no tool, each tool, the cap, a failing tool, a Gemini error mid-loop, and `AGENT_ENABLED = False` giving today's behaviour.
+5. **10e. The page.** The steps line, saving steps with the chat, the monitoring counts; app tests.
+6. **10f. Measure (after).** The numericals check, `scripts.evaluate_chat run` and `chats` on both courses with the agent on; calls and time per answer; the owner grades 6 answers that used tools (faithful or not). Results in `docs/evaluation.md`, before and after side by side.
+7. **10g. Decide and document.** The agent stays on for the deployed app only if: numericals right ≥ before, no drop on the student-style tests, and on average no more than 3 Gemini calls per answer. Docs: chat.md, architecture.md (diagram), limitations.md, evidence.md, demo.md (a scene showing a tool step), CLAUDE.md. The owner pushes; no database change.
+
+**Done when** agentic Ask is built and tested, the before/after numbers are in `docs/evaluation.md`, and the owner has decided on/off for the deployed app from them.
+
+**Not in this phase:** a self-check pass on every answer (one more call each), study-coach tools (planner, mastery, quizzes), splitting questions into parts (the search tool covers most of it).
 
 ## Phase 9 plan (approved 2026-12-03)
 
@@ -265,6 +300,12 @@ Subagents follow the same rules: no commits, no pushes, no attribution lines, an
 Done when: a second run skips unchanged files, and accuracy is reported on the hand-labelled files.
 
 Needed from the owner: `secrets/google_oauth_client.json` (setup section 5) and the hand labels.
+
+## Checked on 2026-12-05 (Phase 10)
+
+- Function calling: https://ai.google.dev/gemini-api/docs/function-calling now redirects to https://aistudio.google.com/docs/function-calling, which documents the Interactions API (`client.interactions.create`, tools as dicts, `tool_choice`: auto, any, none, validated; streaming with function-call steps; parallel and chained calls; about 10–20 tools recommended). It does not cover `generate_content`, which PrepPath uses.
+- The installed SDK (google-genai 3.6.1) has, for `generate_content`: `GenerateContentConfig.tools`, `tool_config` (`FunctionCallingConfig`: `mode` AUTO, ANY, NONE, VALIDATED; `allowed_function_names`), `automatic_function_calling` (`disable`), `types.FunctionDeclaration` (`parameters_json_schema`), and `Part.function_call`, `Part.thought_signature`, `Part.from_function_response(name=, response=)`. Step 10a confirms the behaviour with one real call.
+- `gemini-3.5-flash-lite`: listed as Stable; its model page lists function calling as supported ("Latest update: July 2026"; input 1,048,576 tokens, output 65,536) ([model page](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)).
 
 ## Checked on 2026-12-02 (Phase 4)
 
