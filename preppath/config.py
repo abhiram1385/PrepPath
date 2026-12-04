@@ -184,6 +184,12 @@ COMPARE_RETRY_WAITS = (20, 60, 60, 120)  # seconds to wait when Gemini is busy (
 # question is asked again after each of these waits, then the run stops for the day.
 EVAL_PAUSE_SECONDS = 5
 EVAL_LIMIT_WAITS = (60, 120)
+# Agentic Ask (Phase 10, preppath/chat/tools.py): what one tool call may give.
+AGENT_SEARCH_PASSAGES = 4  # new passages from one search_course call
+AGENT_QUERY_CHARS = 300  # a search query from Gemini is cut to this
+AGENT_PAST_PAPERS = 8  # past-paper questions in one past_papers result, newest first
+AGENT_PAST_PAPER_CHARS = 600  # each question's text is cut to this
+AGENT_STEP_CHARS = 80  # one item of the steps line under the answer
 
 # Login and deployment (Phase 4). Checked against Supabase docs on 2026-12-02.
 ALLOWED_EMAIL_DOMAIN = "iitk.ac.in"  # also enforced by the sign-up hook in supabase/
