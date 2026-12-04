@@ -157,6 +157,31 @@ class FakeStore:
             if row["id"] == attempt_id:
                 row.update({k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()})
 
+    # Saved Ask chats, kept in memory like the database's own rows (0009_chat_history.sql)
+    def conversations(self, limit=30):
+        if self.fail:
+            raise StoreError("The PrepPath database could not be reached. Try again in a minute.")
+        chats = sorted(self.__dict__.setdefault("chats", []), key=lambda c: c["updated_at"], reverse=True)
+        return [{k: c[k] for k in ("id", "course_code", "title", "updated_at")} for c in chats[:limit]]
+
+    def conversation(self, conversation_id):
+        return next((dict(c) for c in self.__dict__.setdefault("chats", []) if c["id"] == conversation_id), None)
+
+    def save_conversation(self, conversation_id, course_code, title, messages):
+        import json
+        chats = self.__dict__.setdefault("chats", [])
+        json.dumps(messages)  # the database takes JSON only
+        clock = self.__dict__["clock"] = self.__dict__.get("clock", 0) + 1
+        chat = next((c for c in chats if c["id"] == conversation_id), None)
+        if chat is None:
+            chat = {"id": max((c["id"] for c in chats), default=0) + 1, "course_code": course_code}
+            chats.append(chat)
+        chat.update(title=title, messages=messages, updated_at=f"2026-12-05T10:{clock:02d}:00+00:00")
+        return chat["id"]
+
+    def delete_conversation(self, conversation_id):
+        self.chats = [c for c in self.__dict__.setdefault("chats", []) if c["id"] != conversation_id]
+
     # Phase 9: admins only, like the database (0007_phase9_admin.sql)
     admin = False  # a test sets it for an admin account
     error_rows: list = []  # the error log as an admin reads it (set by a test)

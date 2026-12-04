@@ -3,7 +3,8 @@ the course data every signed-in student may read (Phases 5 to 7): topics,
 reviewed questions and approved lessons; and each student's own study data
 (Phase 7): settings, mastery, practice attempts and lessons read; mock papers and
 the student's own mock attempts (Phase 8); and, for admins only, every report,
-the error log and daily totals (Phase 9, 0007_phase9_admin.sql).
+the error log and daily totals (Phase 9, 0007_phase9_admin.sql); and the student's
+saved Ask chats (0009_chat_history.sql).
 
 Every call runs as the signed-in student with the publishable key, so the
 database's row-level security decides what each call may read or write (see
@@ -75,6 +76,19 @@ class Store(Protocol):
     def start_mock(self, course_code: str, paper_id: str) -> dict: ...
 
     def save_mock(self, attempt_id: int, **fields) -> None: ...
+
+
+class ChatHistory(Protocol):
+    """The student's saved Ask chats (0009_chat_history.sql; the laptop keeps a local file)."""
+
+    def conversations(self, limit: int = config.CHAT_LIST_ROWS) -> list[dict]: ...
+
+    def conversation(self, conversation_id: int) -> dict | None: ...
+
+    def save_conversation(self, conversation_id: int | None, course_code: str, title: str,
+                          messages: list[dict]) -> int: ...
+
+    def delete_conversation(self, conversation_id: int) -> None: ...
 
 
 class AdminStore(Protocol):
@@ -256,6 +270,41 @@ class SupabaseStore:
         changes = {k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()}
         self._run(lambda: self._client.table("mock_attempts")
                   .update(changes, returning=ReturnMethod.minimal).eq("id", attempt_id).execute())
+
+    # --- Saved Ask chats (0009_chat_history.sql: own rows only, admins included)
+
+    def conversations(self, limit: int = config.CHAT_LIST_ROWS) -> list[dict]:
+        """The student's chats, newest first: id, course_code, title, updated_at."""
+        response = self._run(lambda: self._client.table("conversations")
+                             .select("id,course_code,title,updated_at")
+                             .order("updated_at", desc=True).limit(limit).execute())
+        return response.data or []
+
+    def conversation(self, conversation_id: int) -> dict | None:
+        response = self._run(lambda: self._client.table("conversations")
+                             .select("id,course_code,title,messages")
+                             .eq("id", conversation_id).execute())
+        rows = response.data or []
+        return rows[0] if rows else None
+
+    def save_conversation(self, conversation_id: int | None, course_code: str, title: str,
+                          messages: list[dict]) -> int:
+        """A new chat (no id yet) is added and its id returned; an old one is changed."""
+        row = {"title": title, "messages": messages}
+        if conversation_id is None:
+            response = self._run(lambda: self._client.table("conversations")
+                                 .insert({"course_code": course_code, **row}).execute())
+            rows = response.data or []
+            if not rows:
+                raise StoreError(UNAVAILABLE)
+            return int(rows[0]["id"])
+        self._run(lambda: self._client.table("conversations")
+                  .update(row, returning=ReturnMethod.minimal).eq("id", conversation_id).execute())
+        return conversation_id
+
+    def delete_conversation(self, conversation_id: int) -> None:
+        self._run(lambda: self._client.table("conversations")
+                  .delete(returning=ReturnMethod.minimal).eq("id", conversation_id).execute())
 
     # --- Phase 9: admins only (0007_phase9_admin.sql; the database refuses everyone else)
 

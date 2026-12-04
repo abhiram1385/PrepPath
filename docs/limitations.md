@@ -20,6 +20,7 @@ What PrepPath does not do, or does only partly, as of 2026-12-04. Each guide has
 - **Follow-ups see only the last answer.** The rewrite reads the last 4 messages; the answer itself gets the previous answer and its pages, not older answers.
 - **The free Gemini limit is shared by every student.** One key and the free tier: when the daily limit is used up, Ask and every Gemini step on the laptop stop until midnight Pacific time (13:30 India time). With many students it will run out.
 - **What students type goes to Google.** The free tier may use inputs to improve Google's products. The privacy notice tells students; nothing else stops a student typing private details.
+- **A reopened chat keeps the page text of its last answer only.** Older answers keep their sources (file, page, Drive link); a reply that was only a page list (AI answers off) comes back without its excerpts. Saved chats stay until the student deletes them: there is no automatic clean-up.
 - **Ask lists courses when the app starts.** A newly uploaded course appears in Ask after the app is rebooted.
 
 ## Generated content (topics, lessons, questions, mock papers)

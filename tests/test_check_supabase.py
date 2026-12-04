@@ -88,6 +88,10 @@ class Strict:
             raise Refused()
         if query.table == "mock_attempts" and action == "update" and "started_at" in query.row:
             raise Refused()  # no column grant (0006_phase8.sql)
+        if query.table == "conversations" and action == "update" and set(query.row) - {"title", "messages"}:
+            raise Refused()  # no column grant (0009_chat_history.sql)
+        if action == "delete":
+            return [{"user_id": me, "id": 1}] if query.filters.get("user_id") == me else []
         if action == "select":
             return [{"user_id": me, "id": 1}]
         if action == "insert" and query.row.get("user_id", me) != me:
@@ -166,7 +170,13 @@ class CheckTest(unittest.TestCase):
                      "student B cannot make themselves an admin",
                      "a student cannot mark reports handled",
                      "a student cannot read the daily totals",
-                     "a student cannot count the accounts"):
+                     "a student cannot count the accounts",
+                     "a visitor who is not logged in reads no conversations",
+                     "student B reads only their own conversations",
+                     "student B cannot change student A's chat",
+                     "student B cannot delete student A's chat",
+                     "student B cannot save a chat as student A",
+                     "a student cannot give their chat to someone else"):
             self.assertIn(name, failed)
 
 

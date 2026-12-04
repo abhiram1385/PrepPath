@@ -9,7 +9,7 @@ the Supabase project team. These are test accounts: never put a real
 student's password here.
 
 Each check prints PASS or FAIL. It writes one report and one question count
-for each test account, labelled as a check.
+for each test account, labelled as a check (and one saved chat, deleted again).
 """
 
 import argparse
@@ -23,7 +23,8 @@ from preppath import config
 TABLES = ("students", "usage", "reports", "errors", "topics", "questions", "lessons",
           "study_settings", "mastery", "attempts", "lesson_reads",  # Phase 7, own rows only
           "mock_papers", "mock_attempts",  # Phase 8
-          "admins")  # Phase 9
+          "admins",  # Phase 9
+          "conversations")  # saved Ask chats, 0009_chat_history.sql
 COURSE_TABLES = ("topics", "questions", "lessons", "mock_papers")  # read-only for students
 HOOK_PROBE = "preppath-hook-check-{}@example.com"
 
@@ -166,6 +167,34 @@ def run_checks(make_client, users) -> list[Check]:
     checks.append(_fails("a student cannot move the start time of their own mock attempt",
                          lambda: a.table("mock_attempts").update({"started_at": "2000-01-01T00:00:00+00:00"})
                          .eq("id", attempt["id"]).execute()))
+
+    # Saved Ask chats (0009_chat_history.sql): each student's own, to read, change and delete
+    try:
+        chat = a.table("conversations").insert({"course_code": "CHECK", "title": "security check",
+                                                "messages": []}).execute().data[0]
+    except Exception as error:
+        checks.append(Check("a student can save a chat", False,
+                            f"{type(error).__name__}: run 0009_chat_history.sql"))
+    else:
+        checks.append(Check("a student can save a chat", True))
+        rows, error = _select(b, "conversations")
+        others = [r for r in rows if r.get("user_id") != user_b.id]
+        checks.append(Check("student B reads only their own conversations", not others and not error,
+                            error or f"{len(others)} rows of others"))
+        changed = b.table("conversations").update({"title": "x"}).eq("id", chat["id"]).execute().data
+        checks.append(Check("student B cannot change student A's chat", not changed,
+                            f"{len(changed or [])} rows changed"))
+        deleted = b.table("conversations").delete().eq("id", chat["id"]).execute().data
+        checks.append(Check("student B cannot delete student A's chat", not deleted,
+                            f"{len(deleted or [])} rows deleted"))
+        checks.append(_fails("student B cannot save a chat as student A",
+                             lambda: b.table("conversations").insert({
+                                 "user_id": user_a.id, "course_code": "CHECK", "title": "x",
+                                 "messages": []}).execute()))
+        checks.append(_fails("a student cannot give their chat to someone else",
+                             lambda: a.table("conversations").update({"user_id": user_b.id})
+                             .eq("id", chat["id"]).execute()))
+        a.table("conversations").delete().eq("id", chat["id"]).execute()  # the check's own chat
 
     # Phase 9: admin rights come only from the admins table, which no student can write
     for name, session in (("A", a), ("B", b)):

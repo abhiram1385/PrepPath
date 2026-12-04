@@ -80,17 +80,17 @@ flowchart LR
 5. **Check** (`citations.py`, `chat.py`): citations to passages that were not given are removed. An answer with no valid citation is shown as a general answer, never as one from the material. Pages read by OCR carry a "check the original page" note.
 6. **Suggested next questions** (`chat.py`, `split_follow_ups`): the same Gemini call ends the answer with up to 3 questions the student might ask next. They are taken off the answer and shown as buttons under it; the first is also the grey hint in the empty question box, which Tab fills in, ready for Enter. Clicking one asks it like a typed question.
 
-The daily cap (30 questions) is counted in the database. The chat text is not stored; a student's report keeps the question, the reply and its sources.
+The daily cap (30 questions) is counted in the database. Each chat is saved for its student after every answer (`conversations`, 0009; `preppath/chat/history.py` turns the page's messages into JSON and back, keeping the page text only for the last answer, which a follow-up needs) and listed in the side panel, newest first, to open again, carry on or delete. A student's report keeps the question, the reply and its sources.
 
 ## Data in Supabase
 
 | Table | Written by | Read by |
 |---|---|---|
 | `topics`, `questions`, `lessons`, `mock_papers` | the laptop (secret key) | signed-in students (read-only) |
-| `students`, `study_settings`, `mastery`, `attempts`, `lesson_reads`, `mock_attempts` | each student, own rows only | that student only |
+| `students`, `study_settings`, `mastery`, `attempts`, `lesson_reads`, `mock_attempts`, `conversations` (saved Ask chats) | each student, own rows only | that student only |
 | `usage` (daily cap and monitoring), `reports`, `errors` | each student, through database functions | admins (`admins`, `is_admin()`) |
 
-The migrations are `supabase/migrations/0001` to `0008`; `scripts.check_supabase` checks the protection with two test accounts.
+The migrations are `supabase/migrations/0001` to `0009`; `scripts.check_supabase` checks the protection with two test accounts.
 
 ## Our own code, by design
 

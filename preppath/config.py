@@ -159,6 +159,12 @@ CHAT_EXAMPLE_PASSAGES = 4
 # request): at most this many, each at most this many characters.
 CHAT_FOLLOW_UPS = 3
 CHAT_FOLLOW_UP_CHARS = 100
+
+# Saved Ask chats (2026-12-05, owner's request; supabase/migrations/0009_chat_history.sql).
+CHAT_LIST_ROWS = 30  # chats listed in the side panel, newest first
+CHAT_TITLE_CHARS = 60  # a chat's title: the start of its first question
+CHAT_SAVED_MESSAGES = 120  # a longer chat keeps only its last messages
+CHAT_MAX_SAVED = 500  # chats per student; the database refuses more (0009 holds the same number)
 # Without an LLM, a message this short that says "it", "this", "and"... is taken
 # as a follow-up and searched together with the student's previous question.
 FOLLOW_UP_MAX_WORDS = 12

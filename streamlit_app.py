@@ -7,6 +7,7 @@ data last published from the laptop and one local student's study data.
 
 Four pages (Phase 7): Today's plan, Learn, Practice and Ask (the doubt chat), and
 for admin accounts an Admin page (Phase 9; the database checks who is an admin).
+The side panel lists the student's saved Ask chats (0009_chat_history.sql).
 """
 
 import os
@@ -29,7 +30,10 @@ def main() -> None:
 
         laptop = LaptopStore(config.TOPICS_DIR, config.LESSONS_DIR, config.PRACTICE_DIR, config.LAPTOP_STUDY_FILE,
                              config.MOCK_DIR)
-        show(choose_page(), laptop, chat_store=None)
+        page = choose_page()
+        with st.sidebar:
+            chat_page.history_sidebar(laptop)  # saved chats in a local file under data/
+        show(page, laptop, chat_store=None)
         return
     try:
         accounts = session_accounts()
@@ -61,6 +65,7 @@ def main() -> None:
             st.rerun()
         with st.expander("Privacy"):
             login_page.privacy_notice(chat_page.llm_on())
+        chat_page.history_sidebar(store)  # the student's saved chats, newest first
     show(page, store, chat_store=store)
 
 
@@ -74,9 +79,9 @@ def show(page: str, store, chat_store) -> None:
     elif page == PRACTICE:
         practice_page.main(store)
     elif chat_store is None:  # laptop mode: the chat without the daily cap or reports
-        chat_page.main(course_data=store)
+        chat_page.main(course_data=store, history=store)
     else:
-        chat_page.main(chat_store, course_data=store)
+        chat_page.main(chat_store, course_data=store, history=chat_store)
 
 
 def choose_page(pages: tuple[str, ...] = PAGES) -> str:

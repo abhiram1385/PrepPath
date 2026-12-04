@@ -2,6 +2,8 @@ import re
 import types
 import unittest
 
+from postgrest.types import ReturnMethod
+
 from preppath import config
 from preppath.store import StoreError, SupabaseStore, Usage
 
@@ -270,6 +272,61 @@ class MigrationTest(unittest.TestCase):
         self.assertNotRegex(self.sql, r"grant [^;]* to anon")
         self.assertNotRegex(self.sql, r"policy [^;]* to (public|anon)")
         self.assertNotIn("security definer", self.sql.split("hook_iitk_only")[1])
+
+
+class ConversationStoreTest(unittest.TestCase):
+    """Saved Ask chats: the student's own rows; the database fills in who and when."""
+
+    def test_list_open_add_change_delete(self):
+        client = FakeClient([{"id": 7, "course_code": "XY101", "title": "t", "messages": []}])
+        store = SupabaseStore(client)
+        self.assertEqual(store.conversations(5)[0]["id"], 7)
+        self.assertIn(("select", ("id,course_code,title,updated_at",), {}), client.calls)
+        self.assertIn(("order", ("updated_at",), {"desc": True}), client.calls)
+        self.assertIn(("limit", (5,), {}), client.calls)
+        self.assertEqual(store.conversation(7)["title"], "t")
+        self.assertEqual(store.save_conversation(None, "XY101", "t", [{"role": "student"}]), 7)
+        self.assertEqual(store.save_conversation(7, "XY101", "t2", []), 7)
+        store.delete_conversation(7)
+        written = [(name, args[0]) for name, args, _ in client.calls if name in ("insert", "update")]
+        self.assertEqual(written, [("insert", {"course_code": "XY101", "title": "t", "messages": [{"role": "student"}]}),
+                                   ("update", {"title": "t2", "messages": []})])  # never user_id or times
+        self.assertIn(("delete", (), {"returning": ReturnMethod.minimal}), client.calls)
+        self.assertEqual(sum(1 for c in client.calls if c == ("eq", ("id", 7), {})), 3)
+
+    def test_failures_are_plain_store_errors(self):
+        store = SupabaseStore(FakeClient(fail=True))
+        for call in (lambda: store.conversations(), lambda: store.conversation(1),
+                     lambda: store.save_conversation(None, "XY101", "t", []), lambda: store.delete_conversation(1)):
+            with self.assertRaises(StoreError):
+                call()
+        with self.assertRaises(StoreError):  # a new chat that came back without its id
+            SupabaseStore(FakeClient([])).save_conversation(None, "XY101", "t", [])
+
+
+class ChatMigrationTest(unittest.TestCase):
+    """0009: each student reads, changes and deletes only their own chats; nobody else gets them."""
+
+    def setUp(self):
+        self.sql = (config.ROOT / "supabase" / "migrations" / "0009_chat_history.sql").read_text(encoding="utf-8")
+
+    def test_access(self):
+        self.assertIn("alter table public.conversations enable row level security;", self.sql)
+        self.assertIn("revoke all on public.conversations from anon, authenticated, service_role;", self.sql)
+        grants = re.findall(r"grant [^;]*;", self.sql)
+        self.assertEqual(grants, [
+            "grant select, delete on public.conversations to authenticated;",
+            "grant insert (course_code, title, messages) on public.conversations to authenticated;",
+            "grant update (title, messages) on public.conversations to authenticated;"])
+        self.assertEqual(self.sql.count("(select auth.uid()) = user_id"), 5)
+        for policy in ("read own", "add own", "change own", "remove own"):
+            self.assertIn(f'create policy "{policy}" on public.conversations', self.sql)
+        self.assertNotIn("security definer", self.sql)
+
+    def test_limits_match_config(self):
+        self.assertIn(f">= {config.CHAT_MAX_SAVED} then", self.sql)
+        self.assertGreaterEqual(200, config.CHAT_TITLE_CHARS)  # title check: at most 200 characters
+        self.assertIn("char_length(title) between 1 and 200", self.sql)
 
 
 if __name__ == "__main__":

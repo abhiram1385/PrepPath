@@ -193,7 +193,15 @@ Close the chat app before uploading: only one program can open the local index a
 3. If the code is pushed before 0008 is run, nothing breaks: answers are not counted (the call fails quietly) and the monitoring table shows no times.
 4. `scripts.check_supabase` also checks that a visitor cannot record an answer and that a student can.
 
-## 14. Backup and restore (Phase 9)
+## 14. Saved Ask chats (2026-12-05)
+
+1. **SQL Editor**: paste the whole of `supabase/migrations/0009_chat_history.sql` and run it **before** pushing the code. It adds the `conversations` table: one row per chat (course, title, the messages as JSON), which each student reads, changes and deletes only for themselves. Admins and the laptop's secret key get no access. The database sets the time of each change and refuses more than 500 chats per student.
+2. After pushing and rebooting, log in: the side panel shows **Chats** under Privacy, with **New chat** and the student's chats, newest first. Ask a question, log out and in again: the chat is still listed and opens with its answer, sources and suggestions; a follow-up carries on from it. Each chat's ⋮ menu has **Delete**.
+3. If the code is pushed before 0009 is run, nothing breaks: the side panel says "Saved chats are not available right now", the chat works as before, and each answer shows "This chat could not be saved" (logged as `chat_save` in the error log).
+4. `scripts.check_supabase` also checks that a visitor reads no chats, that a student can save one, and that student B cannot read, change, delete or take over student A's chat, or save one as A. The check deletes its own chat again.
+5. The privacy notice now lists the saved chats (it used to say the chat was not stored).
+
+## 15. Backup and restore (Phase 9)
 
 Supabase's free plan keeps no backups you can download; its documentation asks free projects to export their data themselves. `scripts.backup` does that with PostgreSQL's own tools. A backup is the data of every PrepPath table and the logins (`auth.users`, `auth.identities`); the tables themselves come from our migrations. It holds student data and password hashes, so it stays in `data/backups/` on the laptop and is never committed.
 
@@ -211,4 +219,4 @@ Supabase's free plan keeps no backups you can download; its documentation asks f
 - Supabase's per-IP limits are shared by every student, because all requests come from the app's host. The app adds its own per-username limits: 5 wrong passwords or codes in 15 minutes, 3 code emails an hour. These live in the app's memory and reset when it restarts.
 - Supabase's own session time limits are paid features, so the app logs a student out after an hour without activity or 12 hours in all.
 - Study data (exam date, hours, mastery, answer results, lessons marked studied) is stored per student, readable and writable only by that student. What was typed as an answer is not stored.
-- The chat itself is not stored. Reports keep the question, reply and sources the student chose to send; the error log never holds question text.
+- Ask chats are saved per student (`conversations`, 0009), readable, changeable and deletable only by that student, not by admins. Reports keep the question, reply and sources the student chose to send; the error log never holds question text.

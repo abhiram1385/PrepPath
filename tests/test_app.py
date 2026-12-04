@@ -174,12 +174,12 @@ class ChatPageTest(AppTestCase):
             app.toggle[0].set_value(True).run()
             self.ask(app, "Find the phi index rainfall rate")
             self.assertIn("Mode: hint", self.llm.sent[-1][0])
-            app.button[0].click().run()
+            app.main.button[0].click().run()
             self.ok(app)
             self.assertIn("Mode: next step", self.llm.sent[-1][0])
-            app.button[0].click().run()
+            app.main.button[0].click().run()
             self.assertIn("Mode: full solution", self.llm.sent[-1][0])
-            self.assertEqual(len(app.button), 0)  # nothing after the full solution
+            self.assertEqual(len(app.main.button), 0)  # nothing after the full solution
         self.assertIn("Full solution", [c.value for c in app.caption])
 
     def test_markdown_and_html_in_answers_stay_plain(self):
@@ -241,7 +241,7 @@ class ChatPageTest(AppTestCase):
             self.assertEqual(self.tab_scripts(app), [chat_page.TAB_ACCEPTS])  # Tab fills the box
             self.assertNotIn("Follow-ups", self.markdown(app))
             self.assertIn("Ask next:", [c.value for c in app.caption])
-            self.assertEqual([b.label for b in app.button],
+            self.assertEqual([b.label for b in app.main.button],
                              ["How is the phi index found?", "What is the W index?"])
             self.assertEqual(app.chat_input[0].placeholder, "Try: How is the phi index found?")
             self.click(app, "What is the W index?")
@@ -252,7 +252,7 @@ class ChatPageTest(AppTestCase):
         self.llm = FakeLLM("OFF_TOPIC")
         app = self.start()
         self.ask(app, "What is the time complexity of quicksort?")
-        self.assertEqual(len(app.button), 0)
+        self.assertEqual(len(app.main.button), 0)
         self.assertEqual(app.chat_input[0].placeholder, "Ask a doubt about this course")
         self.assertEqual(self.tab_scripts(app), [])
 
@@ -452,6 +452,115 @@ class LoginTest(LoginTestCase):
         self.assertIn("Login is not set up", app.error[0].value)
         self.assertIn("SUPABASE_URL", app.error[0].value)
         self.assertEqual(len(app.chat_input), 0)
+
+
+class SavedChatsTest(AppTestCase):
+    """Saved Ask chats in the side panel (laptop mode: the local study file)."""
+
+    def setUp(self):
+        super().setUp()
+        self.llm = FakeLLM("The phi index is a rainfall rate [1].")
+        thresholds = mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0})
+        thresholds.start()
+        self.addCleanup(thresholds.stop)
+
+    def chats(self, app):
+        return [b.label for b in app.sidebar.button if b.key and b.key.startswith("chat_")]
+
+    def test_chats_are_saved_listed_reopened_and_kept_for_the_next_visit(self):
+        app = self.start()
+        self.assertIn("Your chats will appear here.", [c.value for c in app.sidebar.caption])
+        self.ask(app, "What is the phi index rainfall rate?")
+        self.assertEqual(self.chats(app), ["XY101 · What is the phi index rainfall rate?"])
+        app.sidebar.button(key="new_chat").click().run()
+        self.ok(app)
+        self.assertEqual(app.session_state["messages"][COURSE], [])
+        self.assertEqual(app.chat_input[0].placeholder, "Ask a doubt about this course")
+        self.ask(app, "What is a confined aquifer?")
+        self.assertEqual(self.chats(app), ["XY101 · What is a confined aquifer?",
+                                           "XY101 · What is the phi index rainfall rate?"])  # newest first
+
+        app.sidebar.button(key="chat_1").click().run()  # the first chat, from the file
+        self.ok(app)
+        self.assertEqual([m["text"] for m in app.session_state["messages"][COURSE]],
+                         ["What is the phi index rainfall rate?", "The phi index is a rainfall rate [1]."])
+        self.assertIn("\\[1\\] infiltration.pdf, page 4", self.markdown(app))  # its sources, still linked
+        self.llm.rewrite = "PREVIOUS: Explain the phi index more simply."
+        self.ask(app, "explain that more simply")  # the thread goes on from the saved answer
+        self.assertIn("<previous_answer>\nThe phi index is a rainfall rate [1].\n</previous_answer>",
+                      self.llm.sent[-1][1])
+        self.assertIn("rainfall rate above which all rainfall becomes runoff", self.llm.sent[-1][1])
+        self.assertEqual(len(self.chats(app)), 2)  # the same chat, now the newest
+        self.assertEqual(self.chats(app)[0], "XY101 · What is the phi index rainfall rate?")
+
+        again = self.start()  # a new visit: the chats are still there, and Ask starts empty
+        self.assertEqual(len(self.chats(again)), 2)
+        self.assertEqual(again.session_state["messages"][COURSE], [])
+
+    def test_opening_a_chat_from_another_page_goes_to_ask(self):
+        app = self.start()
+        self.ask(app, "What is the phi index rainfall rate?")
+        other = self.start(page="Today's plan")
+        other.sidebar.button(key="chat_1").click().run()
+        self.ok(other)
+        self.assertEqual(other.session_state["page"], "Ask")
+        self.assertEqual(other.selectbox[0].value, COURSE)
+        self.assertEqual(len(other.session_state["messages"][COURSE]), 2)
+
+    def test_delete_a_chat(self):
+        app = self.start()
+        self.ask(app, "What is the phi index rainfall rate?")
+        app.sidebar.button(key="delete_chat_1").click().run()
+        self.ok(app)
+        self.assertEqual(self.chats(app), [])
+        self.assertEqual(app.session_state["messages"][COURSE], [])  # it was open: Ask starts afresh
+        self.ask(app, "What is a confined aquifer?")
+        self.assertEqual(self.chats(app), ["XY101 · What is a confined aquifer?"])  # a new chat, not the deleted one
+
+    def test_titles_stay_plain_text(self):
+        app = self.start()
+        self.ask(app, "What is [here](http://evil.example) **now**?")
+        self.assertEqual(self.chats(app), [r"XY101 · What is \[here\]\(http://evil.example\) \*\*now\*\*?"])
+
+
+class SavedChatsLoginTest(LoginTestCase):
+    def setUp(self):
+        super().setUp()
+        self.accounts.passwords[EMAIL] = PASSWORD
+        self.llm = FakeLLM("The phi index is a rainfall rate [1].")
+
+    def test_chats_are_in_the_database_and_back_after_logging_in_again(self):
+        app = self.start()
+        self.log_in(app)
+        self.ask(app, "What is the phi index rainfall rate?")
+        saved = self.store.chats[0]
+        self.assertEqual((saved["course_code"], saved["title"]), (COURSE, "What is the phi index rainfall rate?"))
+        self.assertEqual([m["role"] for m in saved["messages"]], ["student", "assistant"])
+        self.click(app, "Log out")
+        for key in ("chat_list", "chat_ids", "ask_course"):
+            self.assertNotIn(key, app.session_state)  # nothing of theirs is left in the browser session
+        self.log_in(app)
+        self.assertEqual([b.label for b in app.sidebar.button if b.key and b.key.startswith("chat_")],
+                         ["XY101 · What is the phi index rainfall rate?"])
+        app.sidebar.button(key="chat_1").click().run()
+        self.assertIn("The phi index is a rainfall rate", self.markdown(app))
+
+    def test_a_failed_save_never_stops_the_chat(self):
+        self.store.save_conversation = mock.Mock(side_effect=store.StoreError("down"))
+        app = self.start()
+        self.log_in(app)
+        self.ask(app, "What is the phi index rainfall rate?")
+        self.assertIn("The phi index is a rainfall rate", self.markdown(app))
+        self.assertIn("This chat could not be saved", app.warning[0].value)
+        self.assertIn(("chat_save", "StoreError"), self.store.errors)
+
+    def test_without_the_saved_chats_table_the_side_panel_says_so(self):
+        self.store.conversations = mock.Mock(side_effect=store.StoreError("down"))
+        app = self.start()
+        self.log_in(app)
+        self.assertIn("Saved chats are not available right now.", [c.value for c in app.sidebar.caption])
+        self.ask(app, "What is the phi index rainfall rate?")
+        self.assertIn("The phi index is a rainfall rate", self.markdown(app))
 
 
 if __name__ == "__main__":

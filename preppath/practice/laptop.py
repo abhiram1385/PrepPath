@@ -10,7 +10,9 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from preppath import config
 from preppath.files import replace_file
+from preppath.store import StoreError
 from preppath.lessons.publish import PublishedLessons
 from preppath.mock.publish import PublishedMocks
 from preppath.practice.publish import PublishedQuestions
@@ -103,8 +105,38 @@ class LaptopStore:
                 row.update({k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fields.items()})
         self._write(data)
 
+    # the local student's saved Ask chats, like the database's (0009_chat_history.sql)
+    def conversations(self, limit: int = config.CHAT_LIST_ROWS) -> list[dict]:
+        # newest first, by save order: two quick saves can share a clock time on Windows
+        chats = sorted(self._read()["chats"], key=lambda c: c.get("saved", 0), reverse=True)
+        return [{k: c[k] for k in ("id", "course_code", "title", "updated_at")} for c in chats[:limit]]
+
+    def conversation(self, conversation_id: int) -> dict | None:
+        return next((c for c in self._read()["chats"] if c["id"] == conversation_id), None)
+
+    def save_conversation(self, conversation_id: int | None, course_code: str, title: str,
+                          messages: list[dict]) -> int:
+        data = self._read()
+        now = datetime.now(timezone.utc).isoformat()
+        chat = next((c for c in data["chats"] if c["id"] == conversation_id), None)
+        if chat is None:
+            if len(data["chats"]) >= config.CHAT_MAX_SAVED:
+                raise StoreError("Too many saved chats: delete one to start more.")
+            chat = {"id": max((c["id"] for c in data["chats"]), default=0) + 1,
+                    "course_code": course_code}
+            data["chats"].append(chat)
+        saved = max((c.get("saved", 0) for c in data["chats"]), default=0) + 1
+        chat.update(title=title, messages=messages, updated_at=now, saved=saved)
+        self._write(data)
+        return chat["id"]
+
+    def delete_conversation(self, conversation_id: int) -> None:
+        data = self._read()
+        data["chats"] = [c for c in data["chats"] if c["id"] != conversation_id]
+        self._write(data)
+
     def _read(self) -> dict:
-        empty = {"settings": {}, "mastery": {}, "attempts": [], "reads": {}, "mocks": []}
+        empty = {"settings": {}, "mastery": {}, "attempts": [], "reads": {}, "mocks": [], "chats": []}
         if not self.study_file.exists():
             return empty
         return {**empty, **json.loads(self.study_file.read_text(encoding="utf-8"))}

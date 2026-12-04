@@ -20,6 +20,7 @@ from dataclasses import dataclass
 import streamlit as st
 
 from preppath import config
+from preppath.chat import history as chat_history
 from preppath.chat.chat import (ANSWER, ERROR, GENERAL, PAGES, REFUSAL, Chat, Reply,
                                 split_follow_ups)
 from preppath.chat.facts import course_facts
@@ -43,7 +44,8 @@ GENERAL_NOTE = ("Not from your course material: a general answer by the AI. "
                 "Check it against your notes or ask your instructor.")
 
 
-def main(store=None, course_data=None) -> None:
+def main(store=None, course_data=None, history=None) -> None:
+    """history: where the student's chats are saved (the database, or the laptop's file)."""
     st.title("PrepPath")
     st.caption(
         "Ask a doubt about your course. Answers come from your course material first "
@@ -66,7 +68,12 @@ def main(store=None, course_data=None) -> None:
     if not codes:
         st.info("No course material is available yet. See docs/ingestion.md.")
         return
-    code = st.selectbox("Course", codes)
+    if st.session_state.get("ask_course") not in codes:  # a saved chat of a course not offered here
+        st.session_state.pop("ask_course", None)
+    code = st.selectbox("Course", codes, key="ask_course")
+    notice = st.session_state.pop("chat_notice", None)
+    if notice:
+        st.warning(notice)
     if code not in engine.courses:
         st.info(f"{code} has no search index yet. Run: python -m scripts.index run --course {code}")
         return
@@ -96,7 +103,102 @@ def main(store=None, course_data=None) -> None:
         pending = (question.strip(), 1 if hint_mode else None)
     if pending and allowed(store):
         ask(engine, code, messages, *pending, store=store, facts=facts_for(course_data, code, store))
+        save_chat(history, code, messages, store)
         st.rerun()
+
+
+# ---------------------------------------------------------------- saved chats
+
+def save_chat(history, code: str, messages: list, store=None) -> None:
+    """Saves the course's open chat after each answer. A failure never stops the chat."""
+    if history is None or not messages:
+        return
+    ids = st.session_state.setdefault("chat_ids", {})
+    try:
+        ids[code] = history.save_conversation(ids.get(code), code, chat_history.title(messages),
+                                              chat_history.to_saved(messages))
+    except Exception as error:  # the database, or no saved-chats table yet
+        if store is not None:
+            store.log_error("chat_save", type(error).__name__)
+        st.session_state["chat_notice"] = ("This chat could not be saved, so it will not be in "
+                                           "your chats after you log out.")
+    st.session_state.pop("chat_list", None)  # the list is read again, newest first
+
+
+def history_sidebar(history) -> None:
+    """The student's saved chats in the side panel, newest first: open one, start a new
+    one, or delete one (its ⋮ menu)."""
+    if history is None:
+        return
+    st.markdown("**Chats**")
+    st.button("New chat", key="new_chat", icon=":material/edit_square:", on_click=new_chat)
+    if "chat_list" not in st.session_state:
+        try:
+            st.session_state["chat_list"] = history.conversations(config.CHAT_LIST_ROWS)
+        except Exception:  # the database, or no saved-chats table yet
+            st.caption("Saved chats are not available right now.")
+            return
+    chats = st.session_state["chat_list"]
+    if not chats:
+        st.caption("Your chats will appear here.")
+    code = st.session_state.get("ask_course")
+    current = st.session_state.get("chat_ids", {}).get(code) if code else None
+    for chat in chats:
+        number = chat["id"]
+        left, right = st.columns([7, 1], vertical_alignment="center", gap="small")
+        left.button(f"{plain(chat['course_code'])} · {plain(chat['title'])}", key=f"chat_{number}",
+                    type="secondary" if number == current else "tertiary", width="stretch",
+                    on_click=open_chat, args=(history, number))
+        with right.popover("", icon=":material/more_vert:", type="tertiary"):
+            st.caption("Delete this chat? It cannot be undone.")
+            st.button("Delete", key=f"delete_chat_{number}", on_click=delete_chat,
+                      args=(history, number))
+
+
+def open_chat(history, number: int) -> None:
+    """Shows a saved chat on Ask, with its course."""
+    try:
+        row = history.conversation(number)
+    except Exception:
+        row = None
+    if row is None:
+        st.session_state["chat_notice"] = "That chat could not be opened. Try again in a minute."
+        st.session_state.pop("chat_list", None)
+    else:
+        code = row["course_code"]
+        st.session_state.setdefault("messages", {})[code] = chat_history.from_saved(row["messages"])
+        st.session_state.setdefault("chat_ids", {})[code] = number
+        st.session_state["ask_course"] = code
+    st.session_state["page"] = ask_page()
+
+
+def ask_page() -> str:
+    from app.study import ASK  # app.study imports this module
+
+    return ASK
+
+
+def new_chat() -> None:
+    """An empty chat on Ask for the course chosen there; the old one stays saved."""
+    code = st.session_state.get("ask_course")
+    if code:
+        st.session_state.setdefault("messages", {})[code] = []
+        st.session_state.setdefault("chat_ids", {}).pop(code, None)
+    st.session_state["page"] = ask_page()
+
+
+def delete_chat(history, number: int) -> None:
+    try:
+        history.delete_conversation(number)
+    except Exception:
+        st.session_state["chat_notice"] = "That chat could not be deleted. Try again in a minute."
+        return
+    ids = st.session_state.setdefault("chat_ids", {})
+    for code, open_number in list(ids.items()):
+        if open_number == number:  # it was open: Ask starts a new chat
+            st.session_state.setdefault("messages", {})[code] = []
+            del ids[code]
+    st.session_state.pop("chat_list", None)
 
 
 def facts_for(course_data, code: str, store=None):
