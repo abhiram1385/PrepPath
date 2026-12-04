@@ -155,6 +155,10 @@ CHAT_HISTORY_CHARS = 1500
 # "Give an example of that": the previous answer's pages plus up to this many pages
 # found by a search, so a solved example from the course can be used.
 CHAT_EXAMPLE_PASSAGES = 4
+# Suggested follow-up questions shown as buttons under an answer (2026-12-04, owner's
+# request): at most this many, each at most this many characters.
+CHAT_FOLLOW_UPS = 3
+CHAT_FOLLOW_UP_CHARS = 100
 # Without an LLM, a message this short that says "it", "this", "and"... is taken
 # as a follow-up and searched together with the student's previous question.
 FOLLOW_UP_MAX_WORDS = 12

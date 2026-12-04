@@ -230,6 +230,29 @@ class ChatPageTest(AppTestCase):
         self.assertIn("<student>give a numerical example of that</student>", sent)
         self.assertNotIn("Try again", sent)
 
+    def test_suggested_questions_are_buttons_and_the_top_one_is_the_box_hint(self):
+        self.llm = FakeLLM("The phi index is a rainfall rate [1].\nFollow-ups:\n"
+                           "- How is the phi index found?\n- What is the W index?")
+        with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0}):
+            app = self.start()
+            self.assertEqual(app.chat_input[0].placeholder, "Ask a doubt about this course")
+            self.ask(app, "What is the phi index rainfall rate?")
+            self.assertNotIn("Follow-ups", self.markdown(app))
+            self.assertIn("Ask next:", [c.value for c in app.caption])
+            self.assertEqual([b.label for b in app.button],
+                             ["How is the phi index found?", "What is the W index?"])
+            self.assertEqual(app.chat_input[0].placeholder, "Try: How is the phi index found?")
+            self.click(app, "What is the W index?")
+        self.assertIn("What is the W index?", [m.value for m in app.markdown])  # asked as the student
+        self.assertIn("<question>\nWhat is the W index?\n</question>", self.llm.sent[-1][1])
+
+    def test_no_suggestions_after_a_refusal(self):
+        self.llm = FakeLLM("OFF_TOPIC")
+        app = self.start()
+        self.ask(app, "What is the time complexity of quicksort?")
+        self.assertEqual(len(app.button), 0)
+        self.assertEqual(app.chat_input[0].placeholder, "Ask a doubt about this course")
+
 
 
 EMAIL = "teststudent9@iitk.ac.in"

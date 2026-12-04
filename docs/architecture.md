@@ -78,6 +78,7 @@ flowchart LR
 3. **Context**: the previous answer and up to 4 of its pages, the conversation before it (the last three questions and answers), plus the course facts built from the published topics and past-paper questions (`facts.py`). Error replies are left out, so the thread goes on from the last real answer. A request to explain the last answer again uses only its pages; one asking for an example also searches, so a solved example from the course can be used.
 4. **Answer** (`prompt.py`, `llm.py`): Gemini answers from the passages first and cites them. A paragraph marked "Beyond your course material" covers what they leave out, a labelled general answer is given when they don't cover the question at all, and off-topic requests and graded work are declined. Worked examples are carried to the final number. The answer streams to the page; if Gemini is busy (503 or 500) before any text is shown, it is asked once more.
 5. **Check** (`citations.py`, `chat.py`): citations to passages that were not given are removed. An answer with no valid citation is shown as a general answer, never as one from the material. Pages read by OCR carry a "check the original page" note.
+6. **Suggested next questions** (`chat.py`, `split_follow_ups`): the same Gemini call ends the answer with up to 3 questions the student might ask next. They are taken off the answer and shown as buttons under it; the first is also the grey hint in the empty question box. Clicking one asks it like a typed question.
 
 The daily cap (30 questions) is counted in the database. The chat text is not stored; a student's report keeps the question, the reply and its sources.
 
@@ -97,4 +98,4 @@ The specification ([PROJECT.md](PROJECT.md)) asks for these to be our own readab
 
 ## Tests and CI
 
-`tests/` covers every module: about 750 tests, including `tests/test_end_to_end.py`, which runs the whole student flow logged in and in laptop mode with stand-in services. GitHub Actions (`.github/workflows/tests.yml`) runs them on every push, with no secrets and no Docling models (`requirements-ci.txt`).
+`tests/` covers every module: about 760 tests, including `tests/test_end_to_end.py`, which runs the whole student flow logged in and in laptop mode with stand-in services. GitHub Actions (`.github/workflows/tests.yml`) runs them on every push, with no secrets and no Docling models (`requirements-ci.txt`).

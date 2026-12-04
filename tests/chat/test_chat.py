@@ -324,5 +324,54 @@ class FollowUpTest(unittest.TestCase):
                          [p.chunk_id for p in many[: 2 + config.CHAT_PREVIOUS_PASSAGES]])
 
 
+class SuggestionTest(unittest.TestCase):
+    """The answer ends with questions the student might ask next, shown as buttons."""
+
+    def setUp(self):
+        self.client, embedder = make_index()
+        self.addCleanup(self.client.close)
+        self.searcher = Searcher(self.client, COLLECTION, embedder, FakeReranker())
+
+    def reply(self, answer, question="What is the phi index rainfall rate?"):
+        return Chat(self.searcher, COURSE, FakeLLM(answer), RERANKED, 0.0).reply(question)
+
+    def test_the_questions_are_taken_off_the_answer(self):
+        reply = self.reply("The phi index is a rainfall rate [1].\nFollow-ups:\n"
+                           "- How is the phi index found from a hyetograph?\n"
+                           "- What is the W index? [2]\n- How is it different from Horton's?")
+        self.assertEqual(reply.kind, ANSWER)
+        self.assertEqual(reply.text, "The phi index is a rainfall rate [1].")
+        self.assertEqual(reply.follow_ups, ["How is the phi index found from a hyetograph?",
+                                            "What is the W index?",
+                                            "How is it different from Horton's?"])
+
+    def test_marks_numbers_and_bad_lines_are_cleaned_and_at_most_three_kept(self):
+        text, questions = chat.split_follow_ups(
+            "Answer.\n**Follow-ups:** 1. What is runoff?\n2) \"What is baseflow?\"\n"
+            "* what is RUNOFF?\n- See http://example.com\n- <b>bold</b>\n- " + "x" * 200 + "\n\n"
+            "- What is a hydrograph?\n- What is a unit hydrograph?")
+        self.assertEqual(text, "Answer.")
+        self.assertEqual(questions, ["What is runoff?", "What is baseflow?", "What is a hydrograph?"])
+
+    def test_only_the_last_follow_ups_line_counts(self):
+        text, questions = chat.split_follow_ups("Follow-ups: are common.\nMore.\nFollow-ups:\n- Why?")
+        self.assertEqual((text, questions), ("Follow-ups: are common.\nMore.", ["Why?"]))
+        self.assertEqual(chat.split_follow_ups("No suggestions here."), ("No suggestions here.", []))
+
+    def test_without_suggestions_or_with_only_the_same_question_the_defaults_are_used(self):
+        self.assertEqual(self.reply("The phi index is a rainfall rate [1].").follow_ups,
+                         list(chat.DEFAULT_FOLLOW_UPS))
+        reply = self.reply("Rate [1].\nFollow-ups:\n- what is the phi index rainfall rate?")
+        self.assertEqual(reply.follow_ups, list(chat.DEFAULT_FOLLOW_UPS))
+
+    def test_a_general_answer_has_them_too_and_off_topic_has_none(self):
+        general = self.reply(f"{chat.prompt.GENERAL}\nEl Nino warms the Pacific.\n"
+                             "Follow-ups:\n- How does El Nino change rainfall?")
+        self.assertEqual((general.kind, general.text), (GENERAL, "El Nino warms the Pacific."))
+        self.assertEqual(general.follow_ups, ["How does El Nino change rainfall?"])
+        off = self.reply("OFF_TOPIC\nFollow-ups:\n- What is Python?")
+        self.assertEqual((off.kind, off.follow_ups), (REFUSAL, []))
+
+
 if __name__ == "__main__":
     unittest.main()

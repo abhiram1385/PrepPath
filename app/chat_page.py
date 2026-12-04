@@ -20,7 +20,8 @@ from dataclasses import dataclass
 import streamlit as st
 
 from preppath import config
-from preppath.chat.chat import ANSWER, ERROR, GENERAL, PAGES, REFUSAL, Chat, Reply
+from preppath.chat.chat import (ANSWER, ERROR, GENERAL, PAGES, REFUSAL, Chat, Reply,
+                                split_follow_ups)
 from preppath.chat.facts import course_facts
 from preppath.chat.llm import LLMError
 from preppath.chat.prompt import HINT_LABELS
@@ -86,9 +87,8 @@ def main(store=None, course_data=None) -> None:
     usage = st.session_state.get("usage")
     if usage is not None:
         st.caption(f"{usage.used} of {usage.cap} questions used today.")
-    pending = st.session_state.pop("pending", None)  # set by a hint button
-    question = st.chat_input("Ask a doubt about this course",
-                             max_chars=config.MAX_QUESTION_CHARS)
+    pending = st.session_state.pop("pending", None)  # set by a hint or suggestion button
+    question = st.chat_input(input_hint(messages), max_chars=config.MAX_QUESTION_CHARS)
     if question and question.strip():
         pending = (question.strip(), 1 if hint_mode else None)
     if pending and allowed(store):
@@ -232,7 +232,7 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
         try:
             for piece in chat.stream(prepared, level):
                 raw += piece
-                box.markdown(plain(raw) + " ▌")
+                box.markdown(plain(split_follow_ups(raw)[0]) + " ▌")  # suggestions come as buttons
             reply = chat.finish(prepared, raw)
         except LLMError as error:
             reply = Reply(ERROR, str(error), prepared.passages, prepared.search_query,
@@ -296,8 +296,34 @@ def show(message: dict, last: bool, store=None, code: str = "", number: int = 0)
                 on_click=st.session_state.update,
                 kwargs={"pending": (message["question"], following)},
             )
+        follow_ups = suggestions(message) if last else []
+        if follow_ups:
+            st.caption("Ask next:")
+            for i, text in enumerate(follow_ups):
+                st.button(plain(text), key=f"follow_up_{number}_{i}",
+                          on_click=st.session_state.update, kwargs={"pending": (text, None)})
         if store is not None:
             report_button(store, code, message, number)
+
+
+def suggestions(message: dict | None) -> list[str]:
+    """The suggested next questions of an answer; none for refusals, errors, the
+    page list or hint steps (those have their own button)."""
+    if not message or message["role"] != "assistant" or message.get("level"):
+        return []
+    reply: Reply = message["reply"]
+    if reply.kind not in (ANSWER, GENERAL):
+        return []
+    return list(getattr(reply, "follow_ups", None) or [])  # replies kept from before an update lack it
+
+
+def input_hint(messages: list) -> str:
+    """The grey text in the empty question box: the top suggestion after an answer."""
+    follow_ups = suggestions(messages[-1] if messages else None)
+    return f"Try: {follow_ups[0]}" if follow_ups else ASK_HINT
+
+
+ASK_HINT = "Ask a doubt about this course"
 
 
 def report_button(store, code: str, message: dict, number: int) -> None:

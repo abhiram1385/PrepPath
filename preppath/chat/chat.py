@@ -54,6 +54,35 @@ def plain_marks(text: str) -> str:
     return ITALIC.sub(r"\1", STAR_BULLET.sub(r"\1- ", BOLD.sub("", text)))
 # A request to explain again that asks for an example to be worked.
 EXAMPLE = re.compile(r"\b(example|numerical|numeric|solve|solved|calculat\w*|worked|problem)s?\b", re.I)
+# The "Follow-ups:" line that starts the last block of an answer (prompt rule 5),
+# with any Markdown marks around it.
+FOLLOW_UPS_LINE = re.compile(r"^[ \t#*]*follow[- ]?ups?[ \t*]*:[ \t*]*(.*)$", re.I | re.M)
+ITEM_MARK = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
+# Shown when the model writes no follow-ups. They ask about the answer above, so the
+# chat explains it again from the same pages (AGAIN_RULE and POINTS_BACK match them).
+DEFAULT_FOLLOW_UPS = ("Explain it more simply", "Give me an example of that",
+                      "Explain it step by step")
+
+
+def split_follow_ups(text: str) -> tuple[str, list[str]]:
+    """(the answer without its "Follow-ups:" block, the suggested questions). Each
+    question is checked: short, no links or tags, no passage numbers, no repeats."""
+    found = list(FOLLOW_UPS_LINE.finditer(text))
+    if not found:
+        return text, []
+    last = found[-1]
+    lines = [last.group(1)] + text[last.end():].splitlines()
+    questions, seen = [], set()
+    for line in lines:
+        line = citations.MARK.sub("", ITEM_MARK.sub("", line)).strip().strip('"').strip()
+        if (not line or len(line) > config.CHAT_FOLLOW_UP_CHARS or "http" in line.lower()
+                or "<" in line or ">" in line or line.lower() in seen):
+            continue
+        seen.add(line.lower())
+        questions.append(line)
+    return text[:last.start()].rstrip(), questions[: config.CHAT_FOLLOW_UPS]
+
+
 # Words that point back at the answer above.
 POINTS_BACK = re.compile(r"\b(it|its|this|that|these|those|them|above|your answer)\b", re.I)
 
@@ -93,6 +122,7 @@ class Reply:
     support: float | None = None
     check_pages: list[Passage] = field(default_factory=list)  # cited, read imperfectly
     again: bool = False  # the previous answer explained again, from the same pages
+    follow_ups: list[str] = field(default_factory=list)  # suggested next questions
 
 
 class Chat:
@@ -190,9 +220,11 @@ class Chat:
         nearest = [p for p in prepared.passages if p.path != FACTS_PATH][: config.ANSWER_PASSAGES]
         if self.llm is None:
             return Reply(PAGES, PAGES_TEXT, nearest, **base)
-        raw = plain_marks(raw or "").strip()
+        raw, follow_ups = split_follow_ups(plain_marks(raw or "").strip())
         if raw.startswith(prompt.OFF_TOPIC):
             return Reply(REFUSAL, OFF_TOPIC_TEXT, [], **base)
+        base["follow_ups"] = [q for q in follow_ups if q.lower() != prepared.question.lower()] \
+            or list(DEFAULT_FOLLOW_UPS)
         general = raw.startswith(prompt.GENERAL)
         if general:
             raw = raw[len(prompt.GENERAL):].strip()
