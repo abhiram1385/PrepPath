@@ -88,7 +88,10 @@ def main(store=None, course_data=None) -> None:
     if usage is not None:
         st.caption(f"{usage.used} of {usage.cap} questions used today.")
     pending = st.session_state.pop("pending", None)  # set by a hint or suggestion button
-    question = st.chat_input(input_hint(messages), max_chars=config.MAX_QUESTION_CHARS)
+    hint = input_hint(messages)
+    question = st.chat_input(hint, max_chars=config.MAX_QUESTION_CHARS)
+    if hint.startswith(TRY):
+        st.html(TAB_ACCEPTS, unsafe_allow_javascript=True)  # Tab fills the box with the suggestion
     if question and question.strip():
         pending = (question.strip(), 1 if hint_mode else None)
     if pending and allowed(store):
@@ -320,10 +323,34 @@ def suggestions(message: dict | None) -> list[str]:
 def input_hint(messages: list) -> str:
     """The grey text in the empty question box: the top suggestion after an answer."""
     follow_ups = suggestions(messages[-1] if messages else None)
-    return f"Try: {follow_ups[0]}" if follow_ups else ASK_HINT
+    return f"{TRY}{follow_ups[0]}" if follow_ups else ASK_HINT
 
 
 ASK_HINT = "Ask a doubt about this course"
+TRY = "Try: "
+
+# Tab in the empty question box fills it with the suggested question shown in grey, ready
+# to send with Enter. Our own fixed script: it reads the suggestion from the box's grey
+# text when Tab is pressed, so no answer or model text is ever placed inside the script.
+# The text is set as the box's value (plain text), never as HTML.
+TAB_ACCEPTS = """<script>
+(() => {
+  if (window.preppathTabAccepts) return;
+  window.preppathTabAccepts = true;
+  document.addEventListener("keydown", (event) => {
+    const box = event.target;
+    if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+        || !(box instanceof HTMLTextAreaElement) || box.value !== ""
+        || !box.closest('[data-testid="stChatInput"]')
+        || !(box.placeholder || "").startsWith("%s")) return;
+    event.preventDefault();
+    const text = box.placeholder.slice(%d);
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(box, text);
+    box.dispatchEvent(new Event("input", {bubbles: true}));
+    box.setSelectionRange(text.length, text.length);
+  }, true);
+})();
+</script>""" % (TRY, len(TRY))
 
 
 def report_button(store, code: str, message: dict, number: int) -> None:

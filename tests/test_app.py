@@ -236,7 +236,9 @@ class ChatPageTest(AppTestCase):
         with mock.patch.dict(config.REFUSAL_THRESHOLDS, {"hybrid+rerank": 0.0}):
             app = self.start()
             self.assertEqual(app.chat_input[0].placeholder, "Ask a doubt about this course")
+            self.assertEqual(self.tab_scripts(app), [])  # nothing to fill in yet
             self.ask(app, "What is the phi index rainfall rate?")
+            self.assertEqual(self.tab_scripts(app), [chat_page.TAB_ACCEPTS])  # Tab fills the box
             self.assertNotIn("Follow-ups", self.markdown(app))
             self.assertIn("Ask next:", [c.value for c in app.caption])
             self.assertEqual([b.label for b in app.button],
@@ -252,6 +254,17 @@ class ChatPageTest(AppTestCase):
         self.ask(app, "What is the time complexity of quicksort?")
         self.assertEqual(len(app.button), 0)
         self.assertEqual(app.chat_input[0].placeholder, "Ask a doubt about this course")
+        self.assertEqual(self.tab_scripts(app), [])
+
+    def tab_scripts(self, app):
+        return [h.proto.body for h in app.get("html") if "preppathTabAccepts" in h.proto.body]
+
+    def test_the_tab_script_holds_no_answer_text(self):
+        # It reads the suggestion from the box when Tab is pressed; model text never enters it.
+        script = chat_page.TAB_ACCEPTS
+        self.assertIn('startsWith("Try: ")', script)
+        self.assertIn("box.placeholder.slice(5)", script)
+        self.assertNotIn("innerHTML", script)
 
 
 
