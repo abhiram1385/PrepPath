@@ -16,11 +16,11 @@ The full specification is in [PROJECT.md](PROJECT.md). This file tracks progress
 | 7 | Diagnosis, practice and planner | Done, approved on 2026-12-03. Short tasks moved whole to the next day: later |
 | 8 | Mock paper | Done, approved on 2026-12-03. Two-account check (with mock attempts) passed 2026-12-04 |
 | 9 | Complete and ship | Plan approved 2026-12-03; 9a (admin page) done and checked on the deployed app; 9b (one ingestion command) done, real dry run on CE 361; 9c (end-to-end test and CI) built, first GitHub run failed on a Windows-only call (fixed); 9d (monitoring and backup) done: monitoring checked on the deployed app, a real backup restored into an empty copy with every table's rows matching; 9e (CE 351) done and checked on the deployed app; 9f (evaluation) done, report in evaluation.md, approved by the owner on 2026-12-04; Ask overhaul (2026-12-04, owner's request) and its follow-up fixes deployed and approved by the owner on 2026-12-04; 9g: two-account check passed; closed by the owner on 2026-12-05 after two friends used the app and found it useful (informal, no quiz; kit in student_test.md); 9h documents drafted 2026-12-04 (add_course.md, architecture.md, limitations.md, demo.md), demo video by the owner |
-| 10 | Agentic Ask | Plan drafted 2026-12-05, waiting for the owner's approval |
+| 10 | Agentic Ask | Plan approved 2026-12-05; 10a done (tool calling works with real calls; thought signatures must be sent back unchanged) |
 
-## Phase 10 plan: agentic Ask (drafted 2026-12-05, waiting for approval)
+## Phase 10 plan: agentic Ask (approved 2026-12-05)
 
-Owner's request (2026-12-05): "what should we add to make our project agentic rag enabled", then "Write the plan" after the suggestion below. This goes beyond the spec, so it is a phase of its own.
+Owner's request (2026-12-05): "what should we add to make our project agentic rag enabled", then "Write the plan" after the suggestion below. Approved by the owner on 2026-12-05 ("approve the plan, start with 10a"). This goes beyond the spec, so it is a phase of its own.
 
 **What changes.** Ask today is a fixed pipeline: our code runs rewrite, search, answer and check in the same order every time. In agentic Ask, Gemini may also call tools and decide again after seeing each result, within a cap, before it answers. Our code still owns everything around it: which tools exist, their limits, the course, the citation check and the reply kinds.
 
@@ -304,7 +304,17 @@ Needed from the owner: `secrets/google_oauth_client.json` (setup section 5) and 
 ## Checked on 2026-12-05 (Phase 10)
 
 - Function calling: https://ai.google.dev/gemini-api/docs/function-calling now redirects to https://aistudio.google.com/docs/function-calling, which documents the Interactions API (`client.interactions.create`, tools as dicts, `tool_choice`: auto, any, none, validated; streaming with function-call steps; parallel and chained calls; about 10–20 tools recommended). It does not cover `generate_content`, which PrepPath uses.
-- The installed SDK (google-genai 3.6.1) has, for `generate_content`: `GenerateContentConfig.tools`, `tool_config` (`FunctionCallingConfig`: `mode` AUTO, ANY, NONE, VALIDATED; `allowed_function_names`), `automatic_function_calling` (`disable`), `types.FunctionDeclaration` (`parameters_json_schema`), and `Part.function_call`, `Part.thought_signature`, `Part.from_function_response(name=, response=)`. Step 10a confirms the behaviour with one real call.
+- The installed SDK (google-genai 3.6.1) has, for `generate_content`: `GenerateContentConfig.tools`, `tool_config` (`FunctionCallingConfig`: `mode` AUTO, ANY, NONE, VALIDATED; `allowed_function_names`), `automatic_function_calling` (`disable`), `types.FunctionDeclaration` (`parameters_json_schema`), and `Part.function_call`, `Part.thought_signature`, `Part.from_function_response(name=, response=)`.
+- **10a, real calls (2026-12-05, `gemini-3.5-flash-lite`, free tier, a scratch script with `calc.py` as the tool):**
+  1. With automatic calling switched off, the risk question ("25-year flood, exceeded at least once in 10 years") came back as a function call `calculate('1 - (1 - 1/25)^10')` with a thought signature, not as text.
+  2. Sending back the model's turn unchanged and then the function response (0.33517) gave a final answer using that number (about 33.5%).
+  3. Streaming: the function call arrives whole in one chunk (not argument by argument), followed by an empty text part carrying a signature; after the result, the answer streamed in 11 pieces.
+  4. Sending the model's turn back **without** its thought signatures is refused: HTTP 400 "Function call is missing a thought_signature". So the loop must send the model's parts back exactly as received, empty parts included.
+  5. A question needing no tool ("what is a hyetograph") was answered at once in AUTO mode: no extra call.
+  6. Mode NONE, with the tools still declared, forces a text answer: usable for the last turn after the cap.
+  7. Two calculations asked together came back as two calls in one turn (parallel); only the first carried a signature, so parts keep their order.
+  Also seen: with only a short instruction, the model wrote LaTeX and bold marks; PrepPath's own prompt already forbids both. The tool declaration added little: 138 input tokens for the first call.
+  Conclusion: the plan's loop works as designed with `generate_content` and `generate_content_stream`; 10a is done.
 - `gemini-3.5-flash-lite`: listed as Stable; its model page lists function calling as supported ("Latest update: July 2026"; input 1,048,576 tokens, output 65,536) ([model page](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)).
 
 ## Checked on 2026-12-02 (Phase 4)
