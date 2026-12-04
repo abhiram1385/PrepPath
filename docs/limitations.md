@@ -48,7 +48,7 @@ What PrepPath does not do, or does only partly, as of 2026-12-04. Each guide has
 - **No blind grades:** the owner gave an overall judgement instead of grading the 16 pairs one by one.
 - **The 9f refusal figures were measured before the Ask overhaul** of 2026-12-04, under the old policy.
 - **The student-style test sets are small and were drafted by Claude:** 23 turns for CE 361 and 18 for CE 351 (both "after" runs: every turn as expected). Real students' questions (9g) are the fairer test.
-- **Hardly tested by students.** The owner decided (2026-12-04) to test with one friend later instead of 5–10 students (the spec asked for 5). Apart from that, only the owner and two friends' accounts for the security check have used the deployed app; how new students find it, and how Ask handles questions in their own words, is not measured.
+- **Hardly tested by students.** Instead of the 5–10 students in the plan (the spec asked for 5), two of the owner's friends used the deployed app and found it useful (owner's report, 2026-12-05). That was informal: no before/after quiz and no notes on where they got stuck, so how new students find it, and how Ask handles questions in their own words, is not measured.
 
 ## Running it
 

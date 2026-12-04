@@ -81,7 +81,7 @@ The CE 351 "after" run was finished on 2026-12-04 in the afternoon, after Gemini
 
 ## Limits
 
-- **The questions were written by Claude**, from the same indexed pages the chat searches, and approved by the owner without reading each one. Questions written by students, in their own words, would be a harder and fairer test. The 5-student test (Phase 9g) is where that happens.
+- **The questions were written by Claude**, from the same indexed pages the chat searches, and approved by the owner without reading each one. Questions written by students, in their own words, would be a harder and fairer test. Phase 9g did not measure this: two friends used the app informally and found it useful (owner's report, 2026-12-05), with no quiz or recorded questions.
 - **Small numbers.** One question is worth 3.8 points of refusal accuracy for CE 361 and 7.7 for CE 351. Differences of a few points are noise.
 - **The laptop index, not the cloud one.** The laptop index holds every approved file; Qdrant Cloud leaves out scanned and handwritten files that are not yet cleared. A question answered only by such a file finds it here but not on the deployed app.
 - **The model's own refusal** is what made the full chat 100%; it depends on the model following the instruction to answer only from the passages. A model change needs this evaluation run again. Since the overhaul (section 5) the model also decides between a cited answer, a general one and a refusal; general answers are labelled, but nothing checks that they are right.
