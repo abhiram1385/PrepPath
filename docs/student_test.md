@@ -7,7 +7,7 @@ Owner's decision (2026-12-04): one friend will test the app later, not 5–10 st
 ## Before inviting anyone
 
 - [ ] The two-account check passed (done, 2026-12-04, `docs/evidence.md`).
-- [ ] Key rotation. The plan puts it before students; the owner chose to rotate the keys at the end of the project. Decide which, knowingly: the current keys have been in `.env` on this laptop and in the Streamlit secrets only.
+- Key rotation: not done, by the owner's decision (2026-12-04); see `docs/limitations.md`.
 - [ ] Remove the `TEST_USER_*` lines from `.env`; the two friends change the passwords they set for the check.
 - [ ] Gemini's free limits are per project and per day (they reset at 13:30 IST). Each Ask message uses up to 2 model calls, and a student may send up to `DAILY_MESSAGE_CAP` (30) a day. Check the requests-per-day limit of `gemini-3.5-flash-lite` in AI Studio, and spread sessions over the day or over two days rather than ten students at once.
 - [ ] Open the app once on the day (Streamlit Community Cloud sleeps when idle; the first visit wakes it).
