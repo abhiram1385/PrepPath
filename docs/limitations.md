@@ -1,0 +1,63 @@
+# Known limitations
+
+What PrepPath does not do, or does only partly, as of 2026-12-04. Each guide has its own limits section with more detail; this page brings them together. Items marked **open** are known and not yet fixed.
+
+## Reading the course material
+
+- **Handwriting is read badly.** Text recognition (RapidOCR) gets words and some numbers, and often misreads equations and symbols. Those pages are flagged, and answers link to the page image. Typed transcripts fix a page, but somebody has to type them. CE 351's Earth Pressure Theory lectures (Parts 1–4) have none, so Ask answers about earth pressure from poor text (**open**, left by the owner).
+- **Equations in typed PDFs are not read as text.** Docling's formula reading took over 10 minutes a page on the laptop, so it is off. An answer about a formula may cite the right page without quoting the formula; the student opens the page.
+- **Pictures and diagrams are not described.** They can only be reached through their page.
+- **Text faults (open):** the "ff" ligature comes out as "!" ("Runo!", "E!ective"), and tables inside past-paper questions show as rows of `|`.
+- **Some fonts cannot be decoded** (shown as `�`, or μ as `=`). Such pages are flagged `garbled`.
+- **Privacy checks miss things.** Names without a label such as "Name:", handwriting and pictures are not detected. The owner's review is the real check.
+- **Only approved files count.** Scanned or handwritten files and privacy-flagged files reach the cloud only when the owner includes them, so the deployed app can know less than the laptop.
+
+## Ask (the doubt chat)
+
+- **General answers are not checked.** When the material does not cover a question, Gemini answers from its own knowledge under the label "Not from your course material". It may be wrong, or differ from how the instructor teaches it. Nothing checks it but the student.
+- **The model decides what kind of reply to give.** Cited answer, general answer or decline: Gemini chooses, following its instructions. It may use a loosely related page too freely, or decline a borderline question.
+- **A citation proves the page was given, not that it says the claim.** Our code removes citations to pages the model was not given. Whether a cited page really supports a sentence was checked only by the owner's grades: 12 of 12 (CE 361) and 6 of 6 (CE 351).
+- **Follow-ups see only the last answer.** The rewrite reads the last 4 messages; the answer itself gets the previous answer and its pages, not older answers.
+- **The free Gemini limit is shared by every student.** One key and the free tier: when the daily limit is used up, Ask and every Gemini step on the laptop stop until midnight Pacific time (13:30 India time). With many students it will run out.
+- **What students type goes to Google.** The free tier may use inputs to improve Google's products. The privacy notice tells students; nothing else stops a student typing private details.
+- **Ask lists courses when the app starts.** A newly uploaded course appears in Ask after the app is rebooted.
+
+## Generated content (topics, lessons, questions, mock papers)
+
+- **The checks catch invented numbers, wrong arithmetic, bad citations and give-away hints.** They cannot tell whether a question is well posed, whether a lesson left out the central idea, or whether a self-consistent answer uses the wrong formula. Two models can agree on a wrong answer. Only the owner's reading catches these.
+- **Many approvals were given in chat, not item by item.** For example "Reviewed, all okay" or "Reviewed, publish them": the owner reviewed but did not press each page button, and the decisions were applied from those words ([evidence.md](evidence.md)).
+- **Where solution keys are among the passages, the writer copies past papers.** CE 351's first mock questions did; they were redone and corrected by hand.
+- **Lessons come in one version (open).** The shorter and simpler versions in the plan are not written.
+- **Transpiration (CE 361) has no lesson or questions:** the material has too little on it.
+
+## Study plan, practice and mock papers
+
+- **PYQ weights rest on a few papers:** CE 361 has 4 past papers with marks, CE 351 has 3. They are blended toward an equal share, and the app says so. Past papers show what was asked, not what will be.
+- **The diagnostic is rough:** one question per topic gives 0 or 1. Practice corrects it.
+- **Self-marking trusts the student,** and a student can change their own rows. Either only changes their own plan.
+- **Short tasks are moved whole to the next day** instead of split (**open**, owner: later).
+- **CE 351 has no mock endsem,** because there is no endsem paper in the material.
+- **Mock answers can be read early** through the database API. This only harms the student's own practice.
+- **Written mock answers are not stored** (only the self-mark). They are lost if the page is closed before marking.
+
+## Evaluation
+
+- **Claude wrote all the evaluation questions** (140) and the student-style conversations (41 turns). The owner approved the questions without reading each one. Questions from real students would be a harder and fairer test.
+- **Small numbers:** one question is worth 3.8 points of refusal accuracy on CE 361 and 7.7 on CE 351.
+- **No blind grades:** the owner gave an overall judgement instead of grading the 16 pairs one by one.
+- **The 9f refusal figures were measured before the Ask overhaul** of 2026-12-04, under the old policy.
+- **CE 351's after-overhaul run is incomplete (open):** the Gemini free limit stopped it after 10 of 18 turns.
+- **No student has used the app yet.** The 5–10 student test (9g) is still to come.
+
+## Running it
+
+- **Free plans everywhere.** Streamlit Community Cloud has little memory (the app restarts if the search models outgrow it). Supabase's free plan has no downloadable backups (`scripts.backup` does it by hand) and pauses inactive projects. Qdrant Cloud's free cluster is small.
+- **Attempt limits live in the app's memory:** 5 wrong passwords or codes in 15 minutes, 3 code emails an hour. They reset when the app restarts.
+- **One laptop holds everything else:** the local index, the reviews, the transcripts and the backups are in `data/`, which is never committed. Back up the laptop's `data/` folder separately.
+- **The local index opens in one program at a time.** Close the chat or admin app before indexing or evaluating.
+- **Before students are invited (open, 9g):** rotate the keys, and run the two-account check that one student cannot see another's data.
+
+## Permissions
+
+- **No written permission from the instructors.** The owner decided on 2026-12-02 not to wait for it (educational, IITK-only use, verbal agreement reported), and reported the CE 351 instructor's agreement ([evidence.md](evidence.md), "Permissions").
+- **Handwritten notes by other writers** stay out of the cloud until their writers agree.

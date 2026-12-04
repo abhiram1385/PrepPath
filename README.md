@@ -12,6 +12,8 @@ Phase 9 (complete and ship) is under way: an Admin page for admin accounts (repo
 
 To fetch and review course material, see [docs/ingestion.md](docs/ingestion.md). To parse, index and inspect it, see [docs/indexing.md](docs/indexing.md). To use and evaluate the chat, see [docs/chat.md](docs/chat.md). The evaluation results are in [docs/evaluation.md](docs/evaluation.md). To set up login and deploy, see [docs/deploy.md](docs/deploy.md).
 
+**To add a course**, follow [docs/add_course.md](docs/add_course.md). How the pieces fit together: [docs/architecture.md](docs/architecture.md). What it does not do yet: [docs/limitations.md](docs/limitations.md). A demo video script: [docs/demo.md](docs/demo.md).
+
 ## Setup
 
 Follow [docs/setup.md](docs/setup.md). It needs Python 3.13.
@@ -35,7 +37,7 @@ Follow [docs/setup.md](docs/setup.md). It needs Python 3.13.
 | `scripts/` | Commands run on the laptop |
 | `tests/` | Tests (`test_end_to_end.py`: the whole student flow) |
 | `.github/workflows/` | Tests on GitHub Actions |
-| `docs/` | Specification, plan, setup guide, evidence |
+| `docs/` | Specification, plan, guides, architecture, evaluation, limitations, demo script, evidence |
 | `data/` | Course links and downloaded material (not committed) |
 
 ## Material and privacy
