@@ -126,6 +126,33 @@ class ChatPageTest(AppTestCase):
         self.assertIn("\\[1\\] infiltration.pdf, page 4", text)
         self.assertIn("read by text recognition", app.warning[0].value)
 
+    def starter_labels(self, app):
+        return [b.label for b in app.button if b.key and b.key.startswith("starter_")]
+
+    def test_a_new_chat_offers_starters_which_are_asked_like_typed_questions(self):
+        from preppath.chat.starters import GENERAL
+        self.llm = FakeLLM("The phi index is a rainfall rate [1].")
+        app = self.start()
+        self.assertIn(":orange[:material/lightbulb:] What's your doubt?", [h.value for h in app.subheader])
+        self.assertEqual(self.starter_labels(app), list(GENERAL))  # no published topics here
+        next(b for b in app.button if b.key == "starter_1").click().run()
+        self.ok(app)
+        self.assertIn("The phi index is a rainfall rate", self.markdown(app))
+        self.assertEqual(app.session_state["messages"][COURSE][0]["text"], GENERAL[1])
+        self.assertEqual(self.starter_labels(app), [])  # gone once the chat has begun
+        self.assertEqual([h.value for h in app.subheader], [])
+        self.click(app, "New chat")
+        self.assertEqual(self.starter_labels(app), list(GENERAL))
+
+    def test_starters_come_from_the_courses_published_topics(self):
+        topics = [{"course_code": COURSE, "topic_id": f"t{i}", "name": name, "pyq_weight": weight}
+                  for i, (name, weight) in enumerate((("Infiltration", 0.3), ("Runoff", 0.2), ("Wells", 0.1)))]
+        self.patch(chat_page, "topics_for", lambda course_data, code: topics if code == COURSE else [])
+        app = self.start()
+        self.assertEqual(self.starter_labels(app)[1:], ["Explain infiltration simply",
+                                                        "What came in past papers on runoff?",
+                                                        "Solve a numerical on wells step by step"])
+
     def test_the_models_lines_are_kept_and_a_list_ends_before_the_next_sentence(self):
         text = "Rates:\n- Hour 1: 1.0 cm/hr\n  - nested\n- Hour 4: 0.5 cm/hr\nSuppose the runoff is 2 cm.\nNext line."
         self.assertEqual(chat_page.keep_lines(text),

@@ -19,6 +19,17 @@ from preppath.store import StoreError
 PLAN, LEARN, PRACTICE, ASK = "Today's plan", "Learn", "Practice", "Ask"
 PAGES = (PLAN, LEARN, PRACTICE, ASK)
 ADMIN = "Admin"  # Phase 9: only for admin accounts
+# How the side panel shows each page (2026-12-06, owner's choice "Option A"): a small icon
+# for every page, and Ask, the main feature, as a bold "Ask a doubt" with a bulb and a
+# caption. The page values above stay the same.
+PAGE_LABELS = {
+    PLAN: ":material/today: Today's plan",
+    LEARN: ":material/menu_book: Learn",
+    PRACTICE: ":material/edit_note: Practice",
+    ASK: ":orange[:material/lightbulb:] **Ask a doubt**",
+    ADMIN: ":material/admin_panel_settings: Admin",
+}
+PAGE_CAPTIONS = {ASK: "Answers from your notes"}
 
 
 def today() -> date:

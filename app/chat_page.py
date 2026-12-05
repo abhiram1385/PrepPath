@@ -27,6 +27,7 @@ from preppath.chat.facts import course_facts
 from preppath.chat.llm import CountedLLM, LLMError
 from preppath.chat.prompt import HINT_LABELS
 from preppath.chat.search import RERANKED
+from preppath.chat.starters import starters
 
 MARKDOWN_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+!|<>~$])")
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]+")
@@ -94,18 +95,56 @@ def main(store=None, course_data=None, history=None) -> None:
     usage = st.session_state.get("usage")
     if usage is not None:
         st.caption(f"{usage.used} of {usage.cap} questions used today.")
-    pending = st.session_state.pop("pending", None)  # set by a hint or suggestion button
+    pending = st.session_state.pop("pending", None)  # set by a hint, suggestion or starter button
+    welcome = st.empty()  # a new, empty chat: what to ask, cleared once a question is asked
+    if not messages and not pending:
+        with welcome.container():
+            show_starters(starters(code, topics_for(course_data, code)), hint_mode)
     hint = input_hint(messages)
     question = st.chat_input(hint, max_chars=config.MAX_QUESTION_CHARS)
     if hint.startswith(TRY):
         st.html(TAB_ACCEPTS, unsafe_allow_javascript=True)  # Tab fills the box with the suggestion
     if question and question.strip():
         pending = (question.strip(), 1 if hint_mode else None)
+    if pending:
+        welcome.empty()
     if pending and allowed(store):
         ask(engine, code, messages, *pending, store=store, facts=facts_for(course_data, code, store),
             rows=course_rows(course_data, code, store))
         save_chat(history, code, messages, store)
         st.rerun()
+
+
+STARTER_ICONS = (":material/flag:", ":material/lightbulb:", ":material/history_edu:", ":material/calculate:")
+
+
+def show_starters(questions: list[str], hint_mode: bool) -> None:
+    """The welcome of a new chat and its conversation starters (preppath/chat/starters.py).
+    A starter is asked like a typed question, so it counts toward the daily limit."""
+    st.subheader(":orange[:material/lightbulb:] What's your doubt?")
+    st.markdown("Ask anything about this course. Answers come from your lecture notes, with "
+                "the file and page. Or start with one of these:")
+    # One under another, each as wide as its words: in two columns the long topic names
+    # were cut off with "…" (checked on the laptop, 2026-12-06).
+    for number, text in enumerate(questions):
+        st.button(
+            plain(text), key=f"starter_{number}", width="content",
+            icon=STARTER_ICONS[number % len(STARTER_ICONS)],
+            on_click=st.session_state.update, kwargs={"pending": (text, 1 if hint_mode else None)})
+
+
+def topics_for(course_data, code: str) -> list[dict]:
+    """The published topics for the starters, read once per course in this session; a
+    failure gives the general starters."""
+    if course_data is None:
+        return []
+    kept = st.session_state.setdefault("starter_topics", {})
+    if code not in kept:
+        try:
+            kept[code] = [t for t in course_data.topics() or [] if t.get("course_code") == code]
+        except Exception:
+            return []
+    return kept[code]
 
 
 # ---------------------------------------------------------------- saved chats

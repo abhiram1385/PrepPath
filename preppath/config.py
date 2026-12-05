@@ -159,6 +159,7 @@ CHAT_EXAMPLE_PASSAGES = 4
 # request): at most this many, each at most this many characters.
 CHAT_FOLLOW_UPS = 3
 CHAT_FOLLOW_UP_CHARS = 100
+CHAT_STARTER_TOPIC_CHARS = 45  # a topic name inside a conversation starter (new chat on Ask)
 
 # Saved Ask chats (2026-12-05, owner's request; supabase/migrations/0009_chat_history.sql).
 CHAT_LIST_ROWS = 30  # chats listed in the side panel, newest first

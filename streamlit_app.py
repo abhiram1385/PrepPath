@@ -16,7 +16,7 @@ import os
 import streamlit as st
 
 from app import admin_page, chat_page, login_page, plan_page, practice_page, topics_page
-from app.study import ADMIN, LEARN, PAGES, PLAN, PRACTICE
+from app.study import ADMIN, LEARN, PAGE_CAPTIONS, PAGE_LABELS, PAGES, PLAN, PRACTICE
 from preppath import config
 
 NO_LOGIN = "PREPPATH_NO_LOGIN"
@@ -97,7 +97,8 @@ def show(page: str, store, chat_store) -> None:
 def choose_page(pages: tuple[str, ...] = PAGES) -> str:
     if st.session_state.get("page") not in pages:
         st.session_state["page"] = PLAN
-    return st.sidebar.radio("Page", pages, key="page")
+    return st.sidebar.radio("Page", pages, key="page", format_func=lambda page: PAGE_LABELS.get(page, page),
+                            captions=[PAGE_CAPTIONS.get(page, "") for page in pages])
 
 
 def is_admin(store) -> bool:

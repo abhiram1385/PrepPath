@@ -3,7 +3,7 @@
 import unittest
 
 from app import admin_page
-from app.study import ADMIN, PAGES, PLAN
+from app.study import ADMIN, PAGE_LABELS, PAGES, PLAN
 from preppath.store import StoreError
 from tests.auth.fakes import FakeStore
 from tests.test_app import EMAIL, PASSWORD, LoginTestCase
@@ -45,14 +45,14 @@ class AdminPageTest(LoginTestCase):
 
     def test_students_see_no_admin_page(self):
         app = self.opened(admin=False)
-        self.assertEqual(app.radio(key="page").options, list(PAGES))
+        self.assertEqual(app.radio(key="page").options, [PAGE_LABELS[p] for p in PAGES])
         self.assertEqual(app.radio(key="page").value, PLAN)
         self.assertNotIn("Admin", [h.value for h in app.header])
         # the page is only convenience: the database refuses these reads (DatabaseRefusalTest, 0007)
 
     def test_reports_are_read_and_handled(self):
         app = self.opened(admin=True)
-        self.assertEqual(app.radio(key="page").options, [*PAGES, ADMIN])
+        self.assertEqual(app.radio(key="page").options, [PAGE_LABELS[p] for p in (*PAGES, ADMIN)])
         app.radio(key="page").set_value(ADMIN).run()
         self.ok(app)
         self.assertIn("**2 open**, 0 handled.", self.markdown(app))
@@ -93,12 +93,12 @@ class AdminPageTest(LoginTestCase):
         self.store.admin = False
         self.store.topic_rows = []
         self.log_in(app)
-        self.assertEqual(app.radio(key="page").options, list(PAGES))
+        self.assertEqual(app.radio(key="page").options, [PAGE_LABELS[p] for p in PAGES])
 
     def test_a_failed_admin_check_means_no_admin_page(self):
         self.store.fail = True
         app = self.opened(admin=True)
-        self.assertNotIn(ADMIN, app.radio(key="page").options)
+        self.assertNotIn(PAGE_LABELS[ADMIN], app.radio(key="page").options)
 
 
 class LocalTimeTest(unittest.TestCase):
