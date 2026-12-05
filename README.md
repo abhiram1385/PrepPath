@@ -14,7 +14,7 @@ Phase 10 (agentic Ask) is done: before answering, the AI may ask PrepPath to sea
 
 To fetch and review course material, see [docs/ingestion.md](docs/ingestion.md). To parse, index and inspect it, see [docs/indexing.md](docs/indexing.md). To use and evaluate the chat, see [docs/chat.md](docs/chat.md). The evaluation results are in [docs/evaluation.md](docs/evaluation.md). To set up login and deploy, see [docs/deploy.md](docs/deploy.md).
 
-**To add a course**, follow [docs/add_course.md](docs/add_course.md). How the pieces fit together: [docs/architecture.md](docs/architecture.md). What it does not do yet: [docs/limitations.md](docs/limitations.md). A demo video script: [docs/demo.md](docs/demo.md).
+**To add a course**, follow [docs/add_course.md](docs/add_course.md). How the pieces fit together: [docs/architecture.md](docs/architecture.md). What it does not do yet: [docs/limitations.md](docs/limitations.md). A demo video script: [docs/demo.md](docs/demo.md); the demo itself is an annotated screenshot walkthrough and a short deck, built on the laptop by `data/demo/build_demo.py` (git-ignored, as they show course material).
 
 ## Setup
 

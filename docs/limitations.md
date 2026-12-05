@@ -44,7 +44,7 @@ What PrepPath does not do, or does only partly, as of 2026-12-05. Each guide has
 
 ## Evaluation
 
-- **Three published practice answers are wrong** (found by the numericals check, 2026-12-05; **open**, for the owner to correct): CE 361 `steady-flow-to-a-well-g4` (503.75 m², published 504.75), CE 351 `mat-and-raft-foundations-g4` (75 mm in the course's IS 1904 table, published 100 mm) and CE 351 `stresses-due-to-applied-loads-g3` (1.65 kPa for the question as written, published 59.5 kPa).
+- **Three published practice answers are wrong** (found by the numericals check, 2026-12-05; left as they are by the owner's decision, 2026-12-06): CE 361 `steady-flow-to-a-well-g4` (503.75 m², published 504.75), CE 351 `mat-and-raft-foundations-g4` (75 mm in the course's IS 1904 table, published 100 mm) and CE 351 `stresses-due-to-applied-loads-g3` (1.65 kPa for the question as written, published 59.5 kPa).
 - **Claude wrote all the evaluation questions** (140) and the student-style conversations (41 turns). The owner approved the questions without reading each one. Questions from real students would be a harder and fairer test.
 - **Small numbers:** one question is worth 3.8 points of refusal accuracy on CE 361 and 7.7 on CE 351.
 - **No blind grades:** the owner gave an overall judgement instead of grading the 16 pairs one by one.
