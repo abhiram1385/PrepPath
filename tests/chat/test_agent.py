@@ -150,11 +150,41 @@ class AgentTest(unittest.TestCase):
         self.chat(counted).reply(QUESTION)
         self.assertEqual(counted.calls, 2)
 
+    def test_talk_about_tools_is_left_out_of_the_answer(self):
+        # Seen on the deployed app: "Using the calculate tool:" in an answer that used none.
+        model = FakeAgentLLM(["Using the calculate tool:\n(0.96)^10 = 0.66483, so the risk is 0.335 [1]."])
+        reply = self.chat(model).reply(QUESTION)
+        self.assertEqual((reply.kind, reply.steps), (ANSWER, []))
+        self.assertEqual(reply.text, "(0.96)^10 = 0.66483, so the risk is 0.335 [1].")
+        self.assertIn("Do not mention the tools", model.sessions[0].system)
+
     def test_hint_and_again_modes_get_the_tools_too(self):
         model = FakeAgentLLM(["A hint [1]."])
         self.chat(model).reply(QUESTION, hint_level=1)
         self.assertIn(prompt.HINT_LEVELS[1], model.sessions[0].system)
         self.assertIn("Tools:", model.sessions[0].system)
+
+
+class ToolTalkTest(unittest.TestCase):
+    def test_phrases_and_sentences_about_tools_are_cut(self):
+        cases = {
+            "Using the calculate tool:\n(0.96)^10 = 0.66483": "\n(0.96)^10 = 0.66483",
+            "We compute this using the calculate tool: (0.96)^10": "We compute this: (0.96)^10",
+            "Using the calculator tool, the risk is 0.335.": "The risk is 0.335.",
+            "The result (using the calculate tool) is 0.335.": "The result is 0.335.",
+            "With the `search_course` tool I found it [3].": "I found it [3].",
+            "I used the search_course tool to find the table. The table gives 5 m [3].": "The table gives 5 m [3].",
+            "Step 1\n\nUsing the `calculate` tool:\n\n0.96^10 = 0.66": "Step 1\n\n0.96^10 = 0.66",
+            "Let me use the calculate tool:\n0.96^10 = 0.66": "\n0.96^10 = 0.66",
+        }
+        for text, expected in cases.items():
+            self.assertEqual(chat_module.without_tool_talk(text), expected, text)
+
+    def test_calculators_and_methods_are_not_tool_talk(self):
+        for text in ("A scientific calculator gives 0.335.", "Using a calculator, 0.96^10 = 0.66.",
+                     "We use the rational method here. Q = CIA/3.6.", "I used Darcy's law [1].",
+                     "Search the past papers for this topic.", "Tools such as a rain gauge measure it."):
+            self.assertEqual(chat_module.without_tool_talk(text), text)
 
 
 class GeminiAgentTest(unittest.TestCase):

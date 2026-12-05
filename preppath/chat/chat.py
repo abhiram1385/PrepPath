@@ -60,6 +60,40 @@ STAR_BULLET = re.compile(r"^([ \t]*)\*[ \t]+", re.M)  # "* item" becomes "- item
 ITALIC = re.compile(r"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])")
 
 
+# "Using the calculate tool:" and the like (seen on the deployed app, 2026-12-05, in an
+# answer that had used no tool). The grey steps line is the only record of tool use, so
+# talk about tools is taken out of the answer, used or not. A phrase ("using the
+# calculate tool") is cut out; a sentence about what the AI did ("I used the
+# search_course tool to find the table.") is left out whole. The word "tool" must be
+# there, so "Using a calculator, …" stays.
+TOOL_NAME = (r"`?(?:calculate|calculator|calculation|search_course|search|past_papers"
+             r"|past[ -]papers?)`?[ \t]+tools?\b")
+TOOL_TALK = re.compile(
+    r"[ \t]*\(?\b(?:using|with|via|through|by (?:calling|using))[ \t]+(?:the[ \t]+|a[ \t]+|my[ \t]+)?"
+    + TOOL_NAME + r"\)?[ \t]*([:,]?)[ \t]*(\w?)",
+    re.I,
+)
+TOOL_SENTENCE = re.compile(
+    r"(?:(?<=^)|(?<=[.!?:][ \t]))[ \t]*(?:I|Let me|We)[ \t]+(?:used|called|will use|can use|am using|use|call)"
+    r"[ \t]+[^.!?\n]*?\btools?\b[^.!?\n]*(?:[.!?:]|$)[ \t]*",
+    re.I | re.M,
+)
+
+
+def without_tool_talk(text: str) -> str:
+    """The answer without phrases about the tools it used or did not use."""
+    text = TOOL_SENTENCE.sub("", text)
+
+    def cut(match: re.Match) -> str:
+        line_start = match.start() == 0 or match.string[match.start() - 1] == "\n"
+        if line_start:
+            return match.group(2).upper()
+        return (match.group(1) + " " if match.group(1) else " ") + match.group(2)
+    text = TOOL_TALK.sub(cut, text)
+    text = re.sub(r"^[ \t]*[:,]?[ \t]*\n(?=[ \t]*\n)", "", text, flags=re.M)  # lines left empty
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
 def plain_marks(text: str) -> str:
     """The page shows answers as plain text, so Markdown marks would show as asterisks."""
     return ITALIC.sub(r"\1", STAR_BULLET.sub(r"\1- ", BOLD.sub("", text)))
@@ -278,7 +312,7 @@ class Chat:
         nearest = [p for p in prepared.passages if p.path not in WRITTEN][: config.ANSWER_PASSAGES]
         if self.llm is None:
             return Reply(PAGES, PAGES_TEXT, nearest, **base)
-        raw, follow_ups = split_follow_ups(plain_marks(raw or "").strip())
+        raw, follow_ups = split_follow_ups(without_tool_talk(plain_marks(raw or "")).strip())
         if raw.startswith(prompt.OFF_TOPIC):
             return Reply(REFUSAL, OFF_TOPIC_TEXT, [], **base)
         base["follow_ups"] = [q for q in follow_ups if q.lower() != prepared.question.lower()] \

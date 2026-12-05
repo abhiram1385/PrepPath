@@ -22,7 +22,7 @@ import streamlit as st
 from preppath import config
 from preppath.chat import history as chat_history
 from preppath.chat.chat import (ANSWER, ERROR, GENERAL, PAGES, REFUSAL, Chat, Reply,
-                                split_follow_ups)
+                                split_follow_ups, without_tool_talk)
 from preppath.chat.facts import course_facts
 from preppath.chat.llm import CountedLLM, LLMError
 from preppath.chat.prompt import HINT_LABELS
@@ -343,7 +343,7 @@ def ask(engine: Engine, code: str, messages: list, question: str, level: int | N
         try:
             for piece in chat.stream(prepared, level):
                 raw += piece
-                box.markdown(plain(split_follow_ups(raw)[0]) + " ▌")  # suggestions come as buttons
+                box.markdown(plain(split_follow_ups(without_tool_talk(raw))[0]) + " ▌")  # suggestions: buttons
             reply = chat.finish(prepared, raw)
         except LLMError as error:
             reply = Reply(ERROR, str(error), prepared.passages, prepared.search_query,
