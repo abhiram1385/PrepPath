@@ -116,21 +116,38 @@ def main(store=None, course_data=None, history=None) -> None:
 
 
 STARTER_ICONS = (":material/flag:", ":material/lightbulb:", ":material/history_edu:", ":material/calculate:")
+# Our own fixed style for the starter buttons only (inside the "starters" container).
+STARTER_CARDS = """<style>
+.st-key-starters button { height: 100%; min-height: 4.25rem; justify-content: flex-start;
+  text-align: left; padding: 0.6rem 0.9rem; }
+.st-key-starters button > div, .st-key-starters button > div > span { justify-content: flex-start; }
+.st-key-starters button * { white-space: normal !important; overflow: visible !important;
+  text-overflow: clip !important; text-align: left; }
+.st-key-starters [data-testid="stColumn"] > div,
+.st-key-starters [data-testid="stColumn"] [data-testid="stElementContainer"],
+.st-key-starters [data-testid="stColumn"] .stButton { height: 100%; }
+</style>"""
 
 
 def show_starters(questions: list[str], hint_mode: bool) -> None:
     """The welcome of a new chat and its conversation starters (preppath/chat/starters.py).
     A starter is asked like a typed question, so it counts toward the daily limit."""
-    st.subheader(":orange[:material/lightbulb:] What's your doubt?")
+    st.subheader(":orange[:material/lightbulb:] What's your doubt?", anchor=False)
     st.markdown("Ask anything about this course. Answers come from your lecture notes, with "
                 "the file and page. Or start with one of these:")
-    # One under another, each as wide as its words: in two columns the long topic names
-    # were cut off with "…" (checked on the laptop, 2026-12-06).
-    for number, text in enumerate(questions):
-        st.button(
-            plain(text), key=f"starter_{number}", width="content",
-            icon=STARTER_ICONS[number % len(STARTER_ICONS)],
-            on_click=st.session_state.update, kwargs={"pending": (text, 1 if hint_mode else None)})
+    # Two per row, as cards whose text wraps (owner, 2026-12-06): Streamlit's buttons keep
+    # their label on one line and cut long topic names off with "…", so STARTER_CARDS lets
+    # these few wrap, left-aligned, the two in a row the same height.
+    st.html(STARTER_CARDS)
+    with st.container(key="starters"):
+        for row in range(0, len(questions), 2):
+            for column, number in zip(st.columns(2), range(row, min(row + 2, len(questions)))):
+                text = questions[number]
+                column.button(
+                    plain(text), key=f"starter_{number}", width="stretch",
+                    icon=STARTER_ICONS[number % len(STARTER_ICONS)],
+                    on_click=st.session_state.update,
+                    kwargs={"pending": (text, 1 if hint_mode else None)})
 
 
 def topics_for(course_data, code: str) -> list[dict]:
