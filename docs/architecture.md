@@ -38,7 +38,7 @@ flowchart LR
     Supa --> Gmail
     Plan & Learn & Practice & Admin <-->|"publishable key +<br/>student's own token"| Supa
     Ask -->|search| CloudQ
-    Ask -->|"rewrite, answer"| GeminiA
+    Ask -->|"rewrite, answer,<br/>tool calls"| GeminiA
     Ask -->|course facts, daily cap| Supa
 ```
 
@@ -76,9 +76,10 @@ flowchart LR
 1. **Rewrite** (`chat.py`): Gemini turns a follow-up into a standalone question using the last 4 messages. It also says whether the student only wants the last answer explained again.
 2. **Search** (`search.py`): only the student's course in Qdrant Cloud. Dense and BM25 results are merged by our reciprocal rank fusion (`preppath/index/fusion.py`), then re-ordered by a cross-encoder (`Xenova/ms-marco-MiniLM-L-6-v2`). The 8 best chunks are kept.
 3. **Context**: the previous answer and up to 4 of its pages, the conversation before it (the last three questions and answers), plus the course facts built from the published topics and past-paper questions (`facts.py`). Error replies are left out, so the thread goes on from the last real answer. A request to explain the last answer again uses only its pages; one asking for an example also searches, so a solved example from the course can be used.
-4. **Answer** (`prompt.py`, `llm.py`): Gemini answers from the passages first and cites them. A paragraph marked "Beyond your course material" covers what they leave out, a labelled general answer is given when they don't cover the question at all, and off-topic requests and graded work are declined. Worked examples are carried to the final number. The answer streams to the page; if Gemini is busy (503 or 500) before any text is shown, it is asked once more.
-5. **Check** (`citations.py`, `chat.py`): citations to passages that were not given are removed. An answer with no valid citation is shown as a general answer, never as one from the material. Pages read by OCR carry a "check the original page" note.
-6. **Suggested next questions** (`chat.py`, `split_follow_ups`): the same Gemini call ends the answer with up to 3 questions the student might ask next. They are taken off the answer and shown as buttons under it; the first is also the grey hint in the empty question box, which Tab fills in, ready for Enter. Clicking one asks it like a typed question.
+4. **Tools, if needed** (agentic Ask, `chat.py`, `tools.py`, on since 2026-12-05): before answering, Gemini may ask our code to search the course again (`search_course`, the student's course only, new passages numbered after the others), to work out arithmetic (`calculate`, our restricted calculator, never run as code) or to list a topic's past-paper questions (`past_papers`). Our code runs each call and gives the result back, for at most 3 tool turns; the turn after that has no tools and must answer. Each tool used becomes a step in the grey "Steps: …" line under the answer. A question that needs no tool costs no extra call.
+5. **Answer** (`prompt.py`, `llm.py`): Gemini answers from the passages first and cites them. A paragraph marked "Beyond your course material" covers what they leave out, a labelled general answer is given when they don't cover the question at all, and off-topic requests and graded work are declined. Worked examples are carried to the final number. The answer streams to the page; if Gemini is busy (503 or 500) before any text is shown, it is asked once more.
+6. **Check** (`citations.py`, `chat.py`): citations to passages that were not given are removed. An answer with no valid citation is shown as a general answer, never as one from the material. Pages read by OCR carry a "check the original page" note.
+7. **Suggested next questions** (`chat.py`, `split_follow_ups`): the same Gemini call ends the answer with up to 3 questions the student might ask next. They are taken off the answer and shown as buttons under it; the first is also the grey hint in the empty question box, which Tab fills in, ready for Enter. Clicking one asks it like a typed question.
 
 The daily cap (30 questions) is counted in the database. Each chat is saved for its student after every answer (`conversations`, 0009; `preppath/chat/history.py` turns the page's messages into JSON and back, keeping the page text only for the last answer, which a follow-up needs) and listed in the side panel, newest first, to open again, carry on or delete. A student's report keeps the question, the reply and its sources.
 
@@ -94,8 +95,8 @@ The migrations are `supabase/migrations/0001` to `0009`; `scripts.check_supabase
 
 ## Our own code, by design
 
-The specification ([PROJECT.md](PROJECT.md)) asks for these to be our own readable code, with no LangChain or LlamaIndex: chunking (`index/chunker.py`), fusion (`index/fusion.py`), citations and the answer policy (`chat/citations.py`, `chat/chat.py`), the planner and mastery (`practice/planner.py`, `practice/mastery.py`). So are the topic loop check and study order, the PYQ weights, the restricted calculator (`practice/calc.py`) and mock marking (`mock/marking.py`). Model names, thresholds and limits are all in `preppath/config.py`.
+The specification ([PROJECT.md](PROJECT.md)) asks for these to be our own readable code, with no LangChain or LlamaIndex: chunking (`index/chunker.py`), fusion (`index/fusion.py`), citations and the answer policy (`chat/citations.py`, `chat/chat.py`), the agent loop and its tools (`chat/chat.py`, `chat/tools.py`), the planner and mastery (`practice/planner.py`, `practice/mastery.py`). So are the topic loop check and study order, the PYQ weights, the restricted calculator (`practice/calc.py`) and mock marking (`mock/marking.py`). Model names, thresholds and limits are all in `preppath/config.py`.
 
 ## Tests and CI
 
-`tests/` covers every module: about 760 tests, including `tests/test_end_to_end.py`, which runs the whole student flow logged in and in laptop mode with stand-in services. GitHub Actions (`.github/workflows/tests.yml`) runs them on every push, with no secrets and no Docling models (`requirements-ci.txt`).
+`tests/` covers every module: about 830 tests, including `tests/test_end_to_end.py`, which runs the whole student flow logged in and in laptop mode with stand-in services. GitHub Actions (`.github/workflows/tests.yml`) runs them on every push, with no secrets and no Docling models (`requirements-ci.txt`).

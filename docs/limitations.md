@@ -1,6 +1,6 @@
 # Known limitations
 
-What PrepPath does not do, or does only partly, as of 2026-12-04. Each guide has its own limits section with more detail; this page brings them together. Items marked **open** are known and not yet fixed.
+What PrepPath does not do, or does only partly, as of 2026-12-05. Each guide has its own limits section with more detail; this page brings them together. Items marked **open** are known and not yet fixed.
 
 ## Reading the course material
 
@@ -18,7 +18,8 @@ What PrepPath does not do, or does only partly, as of 2026-12-04. Each guide has
 - **The model decides what kind of reply to give.** Cited answer, general answer or decline: Gemini chooses, following its instructions. It may use a loosely related page too freely, or decline a borderline question.
 - **A citation proves the page was given, not that it says the claim.** Our code removes citations to pages the model was not given. Whether a cited page really supports a sentence was checked only by the owner's grades: 12 of 12 (CE 361) and 6 of 6 (CE 351).
 - **Follow-ups see only the last answer.** The rewrite reads the last 4 messages; the answer itself gets the previous answer and its pages, not older answers.
-- **The free Gemini limit is shared by every student.** One key and the free tier: when the daily limit is used up, Ask and every Gemini step on the laptop stop until midnight Pacific time (13:30 India time). With many students it will run out.
+- **Agentic Ask did not make answers more often right, and costs twice the calls.** On the 89 practice numericals it got the same number right as Ask without tools (88 of 89, against the corrected answers), with about 1.9 Gemini calls per answer instead of 1 ([evaluation.md](evaluation.md) section 7). The gain is exact arithmetic, a second search and past-paper lookups when a question needs them. The tools are not perfect either: the model sometimes types a calculation wrongly into the calculator (seen once, harmless there), asks for one tool per turn so a long calculation uses up the 3 turns, and its working in the text can still contain a slip that the tool result does not fix. `AGENT_ENABLED = False` switches it off.
+- **The free Gemini limit is shared by every student.** One key and the free tier: when the daily limit is used up, Ask and every Gemini step on the laptop stop until midnight Pacific time (13:30 India time). With many students it will run out, and agentic Ask (about two calls per answer) makes it run out about twice as fast. Admin → Monitoring shows the model calls per day.
 - **What students type goes to Google.** The free tier may use inputs to improve Google's products. The privacy notice tells students; nothing else stops a student typing private details.
 - **A reopened chat keeps the page text of its last answer only.** Older answers keep their sources (file, page, Drive link); a reply that was only a page list (AI answers off) comes back without its excerpts. Saved chats stay until the student deletes them: there is no automatic clean-up.
 - **Ask lists courses when the app starts.** A newly uploaded course appears in Ask after the app is rebooted.
@@ -43,6 +44,7 @@ What PrepPath does not do, or does only partly, as of 2026-12-04. Each guide has
 
 ## Evaluation
 
+- **Three published practice answers are wrong** (found by the numericals check, 2026-12-05; **open**, for the owner to correct): CE 361 `steady-flow-to-a-well-g4` (503.75 m², published 504.75), CE 351 `mat-and-raft-foundations-g4` (75 mm in the course's IS 1904 table, published 100 mm) and CE 351 `stresses-due-to-applied-loads-g3` (1.65 kPa for the question as written, published 59.5 kPa).
 - **Claude wrote all the evaluation questions** (140) and the student-style conversations (41 turns). The owner approved the questions without reading each one. Questions from real students would be a harder and fairer test.
 - **Small numbers:** one question is worth 3.8 points of refusal accuracy on CE 361 and 7.7 on CE 351.
 - **No blind grades:** the owner gave an overall judgement instead of grading the 16 pairs one by one.

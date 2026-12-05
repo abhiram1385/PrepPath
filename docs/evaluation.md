@@ -123,7 +123,7 @@ The same checks with the agent on (`--agent`; `AGENT_ENABLED` itself stays off):
 - No drop. The agent searched again for a solved phi-index example, why a class A pan is painted white, the pan coefficient and how negative skin friction is reduced, and looked up the pile-foundation past papers for "how many marks came from pile foundations in past papers?". The other turns were answered at once, as before.
 - One CE 351 turn took 92 s and 6 calls (busy retries); the mean for CE 351 (16.3 s) comes mostly from it.
 
-**The owner's grades** of 6 answers that used tools (`data/eval/agent_grades.md`): to come.
+**The owner's grades** of 6 answers that used tools (`data/eval/agent_grades.md`: two searches for course pages, a search that ended in a labelled general answer, the past-papers lookup, two numericals): **6 of 6 faithful** (owner, 2026-12-05: "all yes"). Noted while preparing them: in one numerical the calculator step was typed as `(0 / 2) * 1800` instead of `/ 1800`, harmless only because Q was 0, and the same calculation was asked twice.
 
 - Results: `data/eval/<course>_numericals_agent.json`, `data/eval/<course>_student_chats_agent.json`; reports: `data/reports/<course>_numericals.md`, `data/reports/<course>_student_chats.md`.
 

@@ -480,7 +480,7 @@ class AgentPageTest(AppTestCase):
         self.ask(app, "Was the phi index asked in past papers?")
         steps = [c.value for c in app.caption if c.value.startswith("Steps: ")]
         # escaped, so Markdown shows it as typed: (20 + 1) / 4 = 5.25
-        self.assertEqual(steps, ["Steps: Past papers: Infiltration · Calculated: \(20 \+ 1\) / 4 = 5.25"])
+        self.assertEqual(steps, [r"Steps: Past papers: Infiltration · Calculated: \(20 \+ 1\) / 4 = 5.25"])
         text = self.markdown(app)
         self.assertIn("PrepPath past papers: Infiltration", text)
         session = self.llm.sessions[0]
@@ -492,6 +492,7 @@ class AgentPageTest(AppTestCase):
     def test_off_no_steps_and_no_topics_read_for_tools(self):
         from tests.chat.fakes import FakeAgentLLM
 
+        self.patch(config, "AGENT_ENABLED", False)
         self.publish()
         self.llm = FakeAgentLLM(["never"], answer="The phi index is a rainfall rate [1].")
         app = self.start()

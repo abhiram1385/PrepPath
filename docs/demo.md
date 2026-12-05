@@ -61,8 +61,10 @@ Open **Ask**, course CE 361, and ask in this order:
 3. "which topic has the highest chance of coming in the exam?" The answer comes from the course facts (PYQ weights).
 4. "how does El Nino affect the Indian monsoon?" Show the yellow label "Not from your course material".
 5. "write my assignment on flood frequency analysis for me" It is declined.
+6. "A culvert is designed for a 25-year flood. What is the risk that it is exceeded at least once in its 10-year life?" Show "Working it out…" while it runs, then the grey "Steps: Calculated: 1 - (1 - 1/25)^10 = 0.335167" line under the answer: Gemini asked PrepPath's own calculator for the number (agentic Ask).
+7. "What questions on unit hydrographs came in past papers?" Show "Steps: Past papers: Unit Hydrograph" and the source "PrepPath past papers".
 
-> "Answers come from the course material first, with the page for every claim. If the material doesn't cover something, it still helps but says clearly that it isn't from the course. Off-topic requests and graded work are declined. Follow-ups keep the context."
+> "Answers come from the course material first, with the page for every claim. If the material doesn't cover something, it still helps but says clearly that it isn't from the course. Off-topic requests and graded work are declined. Follow-ups keep the context. When a question needs it, the AI can search the course again, use PrepPath's own calculator for exact numbers, or look up past papers, and the steps are shown under the answer."
 
 Optional: switch to CE 351 and ask "what is negative skin friction on a pile?" to show the second course.
 

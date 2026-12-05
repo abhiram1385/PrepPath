@@ -37,11 +37,15 @@ class AgentTest(unittest.TestCase):
         system, _ = model.sent[-1]
         self.assertNotIn("Tools:", system)
 
-    def test_the_switch_is_off_by_default_and_a_model_without_tools_is_never_asked_for_them(self):
-        self.assertFalse(config.AGENT_ENABLED)
-        model = FakeAgentLLM(["never used"], answer="It is a rate [1].")
-        self.assertEqual(Chat(self.searcher, COURSE, model).reply(QUESTION).kind, ANSWER)
-        self.assertEqual(model.sessions, [])
+    def test_the_switch_decides_by_default_and_a_model_without_tools_is_never_asked_for_them(self):
+        with mock.patch.object(config, "AGENT_ENABLED", False):
+            model = FakeAgentLLM(["never used"], answer="It is a rate [1].")
+            self.assertEqual(Chat(self.searcher, COURSE, model).reply(QUESTION).kind, ANSWER)
+            self.assertEqual(model.sessions, [])
+        with mock.patch.object(config, "AGENT_ENABLED", True):
+            model = FakeAgentLLM(["It is a rate [1]."])
+            self.assertEqual(Chat(self.searcher, COURSE, model).reply(QUESTION).kind, ANSWER)
+            self.assertEqual(len(model.sessions), 1)
         plain = FakeLLM("It is a rate [1].")  # no agent(): today's model
         self.assertEqual(self.chat(plain).reply(QUESTION).kind, ANSWER)
         self.assertFalse(self.chat(plain).uses_tools())
