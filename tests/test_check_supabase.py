@@ -69,6 +69,8 @@ class Strict:
                 raise Refused()  # admins only (0007_phase9_admin.sql)
             if query.table == "is_admin":
                 return False
+            if query.table == "error_alert":
+                return []  # no errors of that kind, so no alert (0011_alerts.sql)
             return [{"allowed": True, "used": 1, "cap": 30}]
         if query.table == "admins":
             if action == "select":
@@ -79,6 +81,10 @@ class Strict:
                 return []
             raise Refused()
         if query.table == "errors" and action == "select":
+            raise Refused()
+        if query.table == "alerts":
+            if action == "select":
+                return []  # admins only (0011_alerts.sql)
             raise Refused()
         if query.table in check_supabase.COURSE_TABLES:  # read-only for students
             if action != "select":
@@ -171,6 +177,11 @@ class CheckTest(unittest.TestCase):
                      "a student cannot mark reports handled",
                      "a student cannot read the daily totals",
                      "a student cannot count the accounts",
+                     "a visitor who is not logged in reads no alerts",
+                     "a visitor cannot ask for an error alert",
+                     "a student cannot read the alerts",
+                     "a student's alert request with no errors gets no alert",
+                     "a student cannot send a test alert",
                      "a visitor who is not logged in reads no conversations",
                      "student B reads only their own conversations",
                      "student B cannot change student A's chat",

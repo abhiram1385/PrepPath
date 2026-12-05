@@ -229,3 +229,21 @@ class FakeStore:
     def admin_students(self):
         self._admin_only()
         return self.student_count
+
+    alert_rows: list = []  # the alerts as an admin reads them (set by a test)
+    test_alerts_left = 6  # how many test alerts today's cap still allows
+
+    def admin_alerts(self, limit=30):
+        self._admin_only()
+        return self.alert_rows[:limit]
+
+    def admin_test_alert(self):
+        from preppath.alerts import Alert
+        self._admin_only()
+        if self.test_alerts_left <= 0:
+            return None
+        self.test_alerts_left -= 1
+        return Alert(99, "test", 0, 15)
+
+    def alert_result(self, alert_id, sent):
+        self.__dict__.setdefault("alert_results", []).append((alert_id, sent))

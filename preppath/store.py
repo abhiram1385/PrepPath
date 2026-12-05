@@ -20,7 +20,7 @@ from typing import Protocol
 
 from postgrest.types import ReturnMethod
 
-from preppath import config
+from preppath import alerts, config
 
 
 class StoreError(Exception):
@@ -102,6 +102,12 @@ class AdminStore(Protocol):
 
     def admin_errors(self, limit: int = config.ADMIN_ROWS) -> list[dict]: ...
 
+    def admin_alerts(self, limit: int = config.ALERT_ROWS) -> list[dict]: ...
+
+    def admin_test_alert(self) -> "alerts.Alert | None": ...
+
+    def alert_result(self, alert_id: int, sent: bool) -> None: ...
+
     def admin_usage(self, days: int = config.ADMIN_DAYS) -> list[dict]: ...
 
     def admin_students(self) -> int: ...
@@ -142,12 +148,22 @@ class SupabaseStore:
                   .insert(row, returning=ReturnMethod.minimal).execute())
 
     def log_error(self, kind: str, detail: str) -> None:
-        """Best effort: a failure to log must never break the page."""
+        """Best effort: a failure to log must never break the page. A logged error
+        may be the one that makes an alert due (Phase 11, preppath/alerts.py), which
+        is decided and sent in this same request; that never raises either."""
         row = {"kind": kind[:50] or "unknown", "detail": detail[: config.ERROR_DETAIL_MAX_CHARS]}
         try:
             self._client.table("errors").insert(row, returning=ReturnMethod.minimal).execute()
         except Exception:
-            pass
+            return  # nothing logged, so nothing to count
+        alerts.after_error(row["kind"], self.alert_due, self.alert_result)
+
+    def alert_due(self, kind: str) -> alerts.Alert | None:
+        """Asks the database whether an alert is due; if so it is already recorded (0011)."""
+        return alerts.alert_from(self._client.rpc("error_alert", {"kind": kind}).execute().data, kind)
+
+    def alert_result(self, alert_id: int, sent: bool) -> None:
+        self._client.rpc("alert_result", {"alert_id": alert_id, "sent": sent}).execute()
 
     def record_answer(self, search_ms: int, answer_ms: int, model_calls: int) -> None:
         """Best effort, like log_error: adds one answer's model calls and times to
@@ -342,6 +358,17 @@ class SupabaseStore:
         response = self._run(lambda: self._client.table("errors").select("created_at,kind,detail")
                              .order("created_at", desc=True).limit(limit).execute())
         return response.data or []
+
+    def admin_alerts(self, limit: int = config.ALERT_ROWS) -> list[dict]:
+        response = self._run(lambda: self._client.table("alerts")
+                             .select("created_at,kind,error_count,window_minutes,status")
+                             .order("created_at", desc=True).limit(limit).execute())
+        return response.data or []
+
+    def admin_test_alert(self) -> alerts.Alert | None:
+        """Records a test alert (admins only); None when today's alerts are used up."""
+        response = self._run(lambda: self._client.rpc("admin_test_alert").execute())
+        return alerts.alert_from(response.data, config.ALERT_TEST_KIND)
 
     def admin_usage(self, days: int = config.ADMIN_DAYS) -> list[dict]:
         response = self._run(lambda: self._client.rpc("admin_usage", {"days": days}).execute())

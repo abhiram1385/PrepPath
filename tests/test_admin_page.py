@@ -1,9 +1,13 @@
 """The Admin page (Phase 9) in the app, with stand-ins for Supabase. Usernames are invented."""
 
+import io
 import unittest
+from contextlib import redirect_stderr
+from unittest import mock
 
 from app import admin_page
 from app.study import ADMIN, PAGE_LABELS, PAGES, PLAN
+from preppath import config
 from preppath.store import StoreError
 from tests.auth.fakes import FakeStore
 from tests.test_app import EMAIL, PASSWORD, LoginTestCase
@@ -87,6 +91,63 @@ class AdminPageTest(LoginTestCase):
         self.assertEqual((row["Course"], row["Topics"], row["Lessons"], row["Past-paper questions"],
                           row["Generated questions"], row["Mock papers"]), ("XY101", 2, 1, 1, 2, 1))
 
+    def monitoring(self):
+        app = self.opened(admin=True)
+        app.radio(key="page").set_value(ADMIN).run()
+        app.radio(key="admin_section").set_value(admin_page.MONITORING).run()
+        self.ok(app)
+        return app
+
+    def test_alerts_are_listed_newest_first(self):
+        self.store.alert_rows = [
+            {"created_at": "2026-12-06T16:10:00+00:00", "kind": "test", "error_count": 0,
+             "window_minutes": 15, "status": "sent"},
+            {"created_at": "2026-12-06T10:35:00+00:00", "kind": "llm", "error_count": 7,
+             "window_minutes": 15, "status": "failed"}]
+        app = self.monitoring()
+        self.assertIn("Alerts", [h.value for h in app.subheader])
+        table = app.table[-1].value
+        self.assertEqual(list(table["When"]), ["6 Dec 2026, 21:40", "6 Dec 2026, 16:05"])
+        self.assertEqual(list(table["Errors"]), ["—", "7 in 15 min"])
+        self.assertEqual(list(table["Email"]), ["emailed", "email failed"])
+
+    def test_no_errors_still_shows_the_alerts(self):
+        self.store.error_rows = []
+        app = self.monitoring()
+        self.assertIn("No alerts yet.", [c.value for c in app.caption])
+        self.assertIn("Alerts", [h.value for h in app.subheader])
+
+    def test_a_test_alert_is_emailed_and_marked(self):
+        from preppath import alerts
+
+        sent = []
+        mailer = type("Mailer", (), {"send": lambda self, to, subject, text: sent.append(subject)})()
+        with mock.patch.object(alerts, "mailer_and_recipient", lambda env=None: (mailer, "owner@example.com")):
+            app = self.monitoring()
+            self.click(app, "Send a test alert")
+        self.ok(app)
+        self.assertEqual(sent, ["PrepPath alert: test"])
+        self.assertEqual(self.store.alert_results, [(99, True)])
+        self.assertIn("Test alert emailed", app.success[0].value)
+
+    def test_a_test_alert_that_cannot_be_sent_says_which_secrets_to_check(self):
+        from preppath import alerts
+
+        with mock.patch.object(alerts, "mailer_and_recipient", side_effect=config.MissingSettingsError("x")),                 redirect_stderr(io.StringIO()):
+            app = self.monitoring()
+            self.click(app, "Send a test alert")
+        self.assertIn("ALERT_SMTP_PASSWORD", app.error[0].value)
+        self.assertEqual(self.store.alert_results, [(99, False)])
+
+    def test_no_test_alert_when_todays_alerts_are_used_up_or_alerts_are_off(self):
+        self.store.test_alerts_left = 0
+        app = self.monitoring()
+        self.click(app, "Send a test alert")
+        self.assertIn("used up", app.warning[0].value)
+        with mock.patch.object(config, "ALERTS_ENABLED", False):
+            self.click(app, "Send a test alert")
+        self.assertIn("switched off", app.warning[0].value)
+
     def test_logging_out_forgets_the_admin_check(self):
         app = self.opened(admin=True)
         self.click(app, "Log out")
@@ -110,7 +171,8 @@ class LocalTimeTest(unittest.TestCase):
 class DatabaseRefusalTest(unittest.TestCase):
     def test_the_fake_store_refuses_non_admins_like_the_database(self):
         store = FakeStore()
-        for call in (lambda: store.handle_report(1, "x"), store.admin_errors, store.admin_usage, store.admin_students):
+        for call in (lambda: store.handle_report(1, "x"), store.admin_errors, store.admin_usage, store.admin_students,
+                     store.admin_alerts, store.admin_test_alert):
             with self.assertRaises(StoreError):
                 call()
 

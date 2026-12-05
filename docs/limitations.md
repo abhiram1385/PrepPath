@@ -60,6 +60,13 @@ What PrepPath does not do, or does only partly, as of 2026-12-05. Each guide has
 - **The local index opens in one program at a time.** Close the chat or admin app before indexing or evaluating.
 - **The keys are not rotated** (owner's decision, 2026-12-04). They have been kept only in `.env` on the owner's laptop and in the Streamlit secrets, and never committed. If any of them is ever shared or leaked, rotate that one (Gemini, Supabase, Qdrant Cloud, Gmail app password) and update both places. (The two-account check passed on 2026-12-04: 49 of 49 database checks and the manual two-browser check.)
 
+## Error alerts
+
+- **An alert needs the database** (Phase 11): errors are counted in Supabase, so if Supabase itself is down nothing is logged or counted and no email goes out. If the whole app is down, nothing runs to send one either; Streamlit's own emails or an outside uptime check would cover that.
+- **Students can add rows to the error log** (they have always been allowed to, so the app can log errors in their session). A student who did so on purpose could set off up to 6 alert emails a day, or use up one kind's cooldown; they still cannot read the log or the alerts.
+- **An email waits for Gmail.** The alert is sent inside the request that met the fifth error, so that one page can take up to 10 more seconds; it happens at most 6 times a day.
+- **Gmail app passwords** are "not recommended" by Google but still supported for accounts with 2-Step Verification; Google revokes them when the account password changes. Then the alerts fail (shown as "email failed" on the Admin page) until a new one is set.
+
 ## Guest account
 
 - **One shared account for visitors** (2026-12-06): every guest shares the daily cap of 30 questions, the study plan, practice results and mock attempts. Each browser's saved chats are kept apart by PrepPath's code (a random key the browser keeps and sends), not by the database, since all guests are one account; clearing the site's data or changing browser loses the list.

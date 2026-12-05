@@ -1,7 +1,8 @@
 """The Admin page on the deployed app (Phase 9), shown only to admin accounts.
 
 Reported answers (read, mark handled with a note), monitoring (accounts,
-questions asked per day, the error log) and what is published for each course.
+questions asked per day, the error log, the alerts emailed about errors and a
+test alert; Phase 11) and what is published for each course.
 The database decides who may read these (0007_phase9_admin.sql); hiding the page
 from students is only convenience. Reviewing documents, labels, topics, lessons
 and questions stays on the laptop (scripts/admin_app.py), because the deployed
@@ -15,7 +16,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 
 from app.chat_page import plain
-from preppath import config
+from preppath import alerts, config
 from preppath.store import StoreError
 
 REPORTS, MONITORING, CONTENT = "Reported answers", "Monitoring", "Published content"
@@ -104,14 +105,52 @@ def monitoring(store) -> None:
     else:
         st.caption(f"No questions in the last {config.ADMIN_DAYS} days.")
     st.subheader("Errors")
-    if not errors:
+    if errors:
+        by_kind = Counter(e["kind"] for e in errors)
+        st.table([{"Kind": kind, "Count": count} for kind, count in by_kind.most_common()])
+        st.caption("Newest first. The log never holds a student's question.")
+        st.table([{"When": local(e["created_at"]), "Kind": e["kind"], "Detail": e.get("detail", "")}
+                  for e in errors[:50]])
+    else:
         st.caption("No errors logged.")
+    alerts_section(store)
+
+
+STATUS = {"due": "sending…", "sent": "emailed", "failed": "email failed"}
+TEST_RESULTS = {
+    alerts.SENT: ("success", "Test alert emailed. Check the inbox (and spam) of the ALERT_TO address."),
+    alerts.FAILED: ("error", "The test alert could not be emailed. Check the ALERT_SMTP_USER, "
+                             "ALERT_SMTP_PASSWORD and ALERT_TO secrets (docs/deploy.md, section 17)."),
+}
+
+
+def alerts_section(store) -> None:
+    """Phase 11: the emails sent about errors, newest first, and a test button."""
+    st.subheader("Alerts")
+    on = "on" if config.ALERTS_ENABLED else "switched off (config.ALERTS_ENABLED)"
+    st.caption(f"Alerts are {on}: an email when one kind of error happens {config.ALERT_ERROR_THRESHOLD} "
+               f"times within {config.ALERT_WINDOW_MINUTES} minutes, then not again for that kind for "
+               f"{config.ALERT_COOLDOWN_MINUTES} minutes; {config.ALERT_MAX_PER_DAY} a day at most, "
+               "tests included.")
+    if st.button("Send a test alert", key="admin_test_alert"):
+        if not config.ALERTS_ENABLED:
+            st.warning("Alerts are switched off, so nothing was sent.")
+        else:
+            alert = store.admin_test_alert()
+            if alert is None:
+                st.warning(f"Today's {config.ALERT_MAX_PER_DAY} alerts are used up; try again tomorrow.")
+            else:
+                level, text = TEST_RESULTS[alerts.deliver(alert, store.alert_result)]
+                getattr(st, level)(text)
+    rows = store.admin_alerts()
+    if not rows:
+        st.caption("No alerts yet.")
         return
-    by_kind = Counter(e["kind"] for e in errors)
-    st.table([{"Kind": kind, "Count": count} for kind, count in by_kind.most_common()])
-    st.caption("Newest first. The log never holds a student's question.")
-    st.table([{"When": local(e["created_at"]), "Kind": e["kind"], "Detail": e.get("detail", "")}
-              for e in errors[:50]])
+    st.table([{"When": local(r["created_at"]), "Kind": r["kind"],
+               "Errors": "—" if r["kind"] == config.ALERT_TEST_KIND else
+               f"{r['error_count']} in {r['window_minutes']} min",
+               "Email": STATUS.get(r.get("status"), r.get("status") or "")}
+              for r in rows])
 
 
 def average(usage: list[dict], column: str) -> float | None:

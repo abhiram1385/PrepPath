@@ -237,6 +237,24 @@ ADMIN_DAYS = 14  # days of daily totals on the Admin page
 # student's day. The same caps are in supabase/migrations/0008_phase9_monitoring.sql.
 MONITOR_MAX_MS = 600000  # longer times are counted as this (10 minutes)
 MONITOR_MAX_CALLS = 10  # model calls counted for one answer at most
+# Error alerts by email (Phase 11). When an error is logged, the database decides
+# whether an email is due (supabase/migrations/0011_alerts.sql, where the same
+# numbers are written: anyone signed in may call it, so it takes no limits from
+# the app). ALERTS_ENABLED = False switches the emails off.
+ALERTS_ENABLED = True
+ALERT_WINDOW_MINUTES = 15  # errors of one kind counted over this long
+ALERT_ERROR_THRESHOLD = 5  # an email when a kind reaches this many in the window
+ALERT_COOLDOWN_MINUTES = 60  # then nothing more for that kind for this long
+ALERT_MAX_PER_DAY = 6  # emails a day at most, every kind and test together (India time)
+ALERT_RESULT_MINUTES = 10  # an alert can be marked sent or failed only this soon after
+ALERT_TEST_KIND = "test"  # the Admin page's "Send a test alert"
+ALERT_ROWS = 30  # newest alerts on the Admin page
+# Sent through Gmail's SMTP server with the account's app password (Google:
+# smtp.gmail.com, port 465 with SSL; app passwords need 2-Step Verification).
+ALERT_SMTP_HOST = "smtp.gmail.com"
+ALERT_SMTP_PORT = 465
+ALERT_SMTP_TIMEOUT_SECONDS = 10  # a slow server holds up that one page at most this long
+NO_LOGIN_SETTING = "PREPPATH_NO_LOGIN"  # laptop mode: alerts are printed, never sent
 BACKUP_DIR = DATA_DIR / "backups"  # database backups (student data: never in Git)
 BACKUP_TIMEOUT_SECONDS = 1800  # one pg_dump or psql run
 
@@ -338,6 +356,9 @@ REQUIRED_SETTINGS = {
     "search": ("QDRANT_URL", "QDRANT_API_KEY"),
     "llm": ("GEMINI_API_KEY",),
     "database": ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"),
+    # Error alerts (Phase 11): the Gmail account and its app password, and the
+    # address that gets the alerts (a setting, so no address is in the code).
+    "alerts": ("ALERT_SMTP_USER", "ALERT_SMTP_PASSWORD", "ALERT_TO"),
     # Laptop only (scripts.topics publish): the secret key bypasses row-level
     # security. Never in the Streamlit secrets; the app never asks for it.
     "publish": ("SUPABASE_URL", "SUPABASE_SECRET_KEY"),

@@ -24,7 +24,8 @@ TABLES = ("students", "usage", "reports", "errors", "topics", "questions", "less
           "study_settings", "mastery", "attempts", "lesson_reads",  # Phase 7, own rows only
           "mock_papers", "mock_attempts",  # Phase 8
           "admins",  # Phase 9
-          "conversations")  # saved Ask chats, 0009_chat_history.sql
+          "conversations",  # saved Ask chats, 0009_chat_history.sql
+          "alerts")  # error alerts, 0011_alerts.sql (admins only)
 COURSE_TABLES = ("topics", "questions", "lessons", "mock_papers")  # read-only for students
 HOOK_PROBE = "preppath-hook-check-{}@example.com"
 
@@ -62,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
     return 1 if failed else 0
 
 
+ALERT_PROBE = "check_no_errors"  # a kind nothing logs, so no alert can be due
+
 ANSWER_TIMES = {"search_ms": 1, "answer_ms": 1, "model_calls": 0}  # a check answer: no model call
 
 
@@ -76,6 +79,8 @@ def run_checks(make_client, users) -> list[Check]:
                          lambda: visitor.rpc("use_message").execute()))
     checks.append(_fails("a visitor cannot record an answer",
                          lambda: visitor.rpc("record_answer", ANSWER_TIMES).execute()))
+    checks.append(_fails("a visitor cannot ask for an error alert",
+                         lambda: visitor.rpc("error_alert", {"kind": ALERT_PROBE}).execute()))
 
     probe = HOOK_PROBE.format(uuid.uuid4().hex[:8])
     checks.append(_fails(
@@ -211,6 +216,18 @@ def run_checks(make_client, users) -> list[Check]:
                          lambda: b.rpc("admin_usage", {"days": 14}).execute()))
     checks.append(_fails("a student cannot count the accounts",
                          lambda: b.rpc("admin_students").execute()))
+    # Phase 11: alerts are read by admins only, and the database decides when one is due
+    rows, error = _select(b, "alerts")
+    checks.append(Check("a student cannot read the alerts", not rows, error or f"{len(rows)} rows"))
+    try:
+        due = b.rpc("error_alert", {"kind": ALERT_PROBE}).execute().data
+        checks.append(Check("a student's alert request with no errors gets no alert", not due,
+                            f"{len(due or [])} alerts"))
+    except Exception as error:
+        checks.append(Check("a student's alert request with no errors gets no alert", False,
+                            f"refused ({type(error).__name__}): is 0011_alerts.sql run?"))
+    checks.append(_fails("a student cannot send a test alert",
+                         lambda: b.rpc("admin_test_alert").execute()))
     for session in (a, b):
         session.auth.sign_out()
     return checks

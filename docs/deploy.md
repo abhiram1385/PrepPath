@@ -224,6 +224,23 @@ Visitors log in as one shared account, **guest**, from the **Guest** tab of the 
 6. Shared by all guests: the daily question cap (30 a day in total, which also protects the free Gemini limit), the study plan, practice results and mock attempts. Wrong passwords for "guest" never lock the account. The guest is not an admin.
 7. If the code is pushed before 0010 is run, students are not affected; guests' chats are not saved ("This chat could not be saved") and their side panel says "Saved chats are not available right now".
 
+## 17. Error alerts by email (Phase 11)
+
+When one kind of error (for example `llm`, Gemini failing) happens 5 times within 15 minutes, PrepPath emails you. Then that kind stays quiet for 60 minutes, and there are at most 6 alerts a day (tests included). The database counts and decides (`error_alert()` in 0011, the same numbers as `ALERT_*` in `preppath/config.py`); the app sends the email in the request that met the error, through Gmail. The email holds only the kind, the count, the window and the time: never a question, a student's email or a user id. A failed alert never breaks a student's page.
+
+1. **SQL Editor**: paste the whole of `supabase/migrations/0011_alerts.sql` and run it **before** pushing the code. It adds the `alerts` table (admins read it; nobody else), `error_alert()`, `alert_result()` and `admin_test_alert()`. Nobody gains read access to the error log.
+2. **Check the database rules**: paste `supabase/checks/0011_alerts_check.sql` into the SQL Editor and run it. It always ends with an **error** whose message is the result, which also undoes everything it did. Expect: after 4 errors "no alert, OK"; after 5 errors "an alert with 5 errors, OK"; right after "no alert (cooldown), OK". It sends no email.
+3. **Gmail app password**: use the Gmail account that already sends the login codes (Supabase → Authentication → SMTP settings shows which). Google account → Security → 2-Step Verification must be on → **App passwords** → make one named "PrepPath alerts". You can also reuse the app password Supabase uses. Google shows it once.
+4. **Secrets**, three names, in the Streamlit secrets (app → Settings → Secrets) and in the laptop's `.env`:
+   - `ALERT_SMTP_USER`: the Gmail address that sends
+   - `ALERT_SMTP_PASSWORD`: its app password
+   - `ALERT_TO`: the address that gets the alerts (yours)
+5. **Laptop test**: `.\.venv\Scripts\python.exe -m scripts.alerts test` sends one test email to `ALERT_TO` and prints whether it went (never the password or the address). Check the inbox, and spam.
+6. **Push and reboot**, then on the deployed app: **Admin → Monitoring → Alerts → Send a test alert**. It should say "Test alert emailed", the email should arrive, and the list should show a `test` alert as "emailed". If it says the email failed, check the three secrets.
+7. **Optional real failure** (laptop, logged-in app against the real Supabase): set a wrong `GEMINI_API_KEY` for that run only, ask 5 questions on Ask; the fifth should email an `llm` alert. Put the right key back. This leaves 5 error rows and one alert, shown on the Admin page.
+8. **Switching off**: `ALERTS_ENABLED = False` in `preppath/config.py`, then push. To change the numbers, change them in both `config.py` and the function in a new migration (a test fails if they differ).
+9. If the code is pushed before 0011 is run, nothing breaks: the errors are still logged, the alert question fails quietly (a line in the app's log), and the Admin page's Alerts section shows "The PrepPath database could not be reached" until 0011 is run.
+
 ## How the protection works
 
 - The app only ever holds the **publishable** key and the student's own login token (a test fails if app code mentions the secret key). The secret key stays in the laptop's `.env` for publishing topics. Every database call runs as that student, so row-level security decides what it can read or write.
@@ -231,4 +248,4 @@ Visitors log in as one shared account, **guest**, from the **Guest** tab of the 
 - Supabase's per-IP limits are shared by every student, because all requests come from the app's host. The app adds its own per-username limits: 5 wrong passwords or codes in 15 minutes, 3 code emails an hour. These live in the app's memory and reset when it restarts.
 - Supabase's own session time limits are paid features, so the app logs a student out after an hour without activity or 12 hours in all.
 - Study data (exam date, hours, mastery, answer results, lessons marked studied) is stored per student, readable and writable only by that student. What was typed as an answer is not stored.
-- Ask chats are saved per student (`conversations`, 0009), readable, changeable and deletable only by that student, not by admins. Reports keep the question, reply and sources the student chose to send; the error log never holds question text.
+- Ask chats are saved per student (`conversations`, 0009), readable, changeable and deletable only by that student, not by admins. Reports keep the question, reply and sources the student chose to send; the error log never holds question text. Alerts (0011) are read by admins only; a student's session can ask whether an alert is due but gets back only numbers, never the error log.
