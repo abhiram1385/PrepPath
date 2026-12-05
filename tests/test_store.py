@@ -304,6 +304,47 @@ class ConversationStoreTest(unittest.TestCase):
             SupabaseStore(FakeClient([])).save_conversation(None, "XY101", "t", [])
 
 
+class GuestConversationStoreTest(unittest.TestCase):
+    """The shared guest account: every chat query also asks for this browser's key (0010)."""
+
+    KEY = "k" * 32
+
+    def test_every_query_asks_for_the_key_and_new_chats_carry_it(self):
+        client = FakeClient([{"id": 7, "course_code": "XY101", "title": "t", "messages": []}])
+        store = SupabaseStore(client, guest_key=self.KEY)
+        store.conversations(5)
+        store.conversation(7)
+        store.save_conversation(None, "XY101", "t", [])
+        store.save_conversation(7, "XY101", "t2", [])
+        store.delete_conversation(7)
+        self.assertEqual(sum(1 for c in client.calls if c == ("eq", ("guest_key", self.KEY), {})), 4)
+        inserted = next(args[0] for name, args, _ in client.calls if name == "insert")
+        self.assertEqual(inserted["guest_key"], self.KEY)
+        updated = next(args[0] for name, args, _ in client.calls if name == "update")
+        self.assertNotIn("guest_key", updated)  # a chat never moves to another guest
+
+    def test_students_are_asked_for_no_key(self):
+        client = FakeClient([{"id": 7}])
+        store = SupabaseStore(client)
+        store.conversations()
+        store.save_conversation(None, "XY101", "t", [])
+        self.assertFalse([c for c in client.calls if c[0] == "eq" and c[1][0] == "guest_key"])
+
+
+class GuestMigrationTest(unittest.TestCase):
+    def setUp(self):
+        self.sql = (config.ROOT / "supabase" / "migrations" / "0010_guest_chats.sql").read_text(encoding="utf-8")
+
+    def test_the_key_is_given_on_insert_only_and_the_limit_is_per_guest(self):
+        self.assertEqual(re.findall(r"grant [^;]*;", self.sql),
+                         ["grant insert (course_code, title, messages, guest_key) on public.conversations "
+                          "to authenticated;"])
+        self.assertIn("guest_key is not distinct from new.guest_key) >= 500 then", self.sql)
+        self.assertEqual(config.CHAT_MAX_SAVED, 500)
+        self.assertNotIn("security definer", self.sql)
+        self.assertNotRegex(self.sql, r"(?i)(drop table|delete from|truncate)")
+
+
 class ChatMigrationTest(unittest.TestCase):
     """0009: each student reads, changes and deletes only their own chats; nobody else gets them."""
 

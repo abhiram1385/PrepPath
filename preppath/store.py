@@ -111,8 +111,10 @@ UNAVAILABLE = "The PrepPath database could not be reached. Try again in a minute
 
 
 class SupabaseStore:
-    def __init__(self, client):
+    def __init__(self, client, guest_key: str | None = None):
         self._client = client  # the student's own client from SupabaseAccounts
+        # The shared guest account: this browser's key, so its chats are its own (0010).
+        self._guest_key = guest_key
 
     def save_student(self, username: str) -> None:
         self._run(lambda: self._client.table("students")
@@ -271,19 +273,24 @@ class SupabaseStore:
         self._run(lambda: self._client.table("mock_attempts")
                   .update(changes, returning=ReturnMethod.minimal).eq("id", attempt_id).execute())
 
-    # --- Saved Ask chats (0009_chat_history.sql: own rows only, admins included)
+    # --- Saved Ask chats (0009_chat_history.sql: own rows only, admins included).
+    # On the guest account every query also asks for this browser's key (0010), because
+    # the database sees all guests as one account.
+
+    def _own(self, query):
+        return query.eq("guest_key", self._guest_key) if self._guest_key else query
 
     def conversations(self, limit: int = config.CHAT_LIST_ROWS) -> list[dict]:
         """The student's chats, newest first: id, course_code, title, updated_at."""
-        response = self._run(lambda: self._client.table("conversations")
-                             .select("id,course_code,title,updated_at")
+        response = self._run(lambda: self._own(self._client.table("conversations")
+                                               .select("id,course_code,title,updated_at"))
                              .order("updated_at", desc=True).limit(limit).execute())
         return response.data or []
 
     def conversation(self, conversation_id: int) -> dict | None:
-        response = self._run(lambda: self._client.table("conversations")
-                             .select("id,course_code,title,messages")
-                             .eq("id", conversation_id).execute())
+        response = self._run(lambda: self._own(self._client.table("conversations")
+                                               .select("id,course_code,title,messages")
+                                               .eq("id", conversation_id)).execute())
         rows = response.data or []
         return rows[0] if rows else None
 
@@ -292,19 +299,23 @@ class SupabaseStore:
         """A new chat (no id yet) is added and its id returned; an old one is changed."""
         row = {"title": title, "messages": messages}
         if conversation_id is None:
-            response = self._run(lambda: self._client.table("conversations")
-                                 .insert({"course_code": course_code, **row}).execute())
+            new = {"course_code": course_code, **row}
+            if self._guest_key:
+                new["guest_key"] = self._guest_key
+            response = self._run(lambda: self._client.table("conversations").insert(new).execute())
             rows = response.data or []
             if not rows:
                 raise StoreError(UNAVAILABLE)
             return int(rows[0]["id"])
-        self._run(lambda: self._client.table("conversations")
-                  .update(row, returning=ReturnMethod.minimal).eq("id", conversation_id).execute())
+        self._run(lambda: self._own(self._client.table("conversations")
+                                    .update(row, returning=ReturnMethod.minimal)
+                                    .eq("id", conversation_id)).execute())
         return conversation_id
 
     def delete_conversation(self, conversation_id: int) -> None:
-        self._run(lambda: self._client.table("conversations")
-                  .delete(returning=ReturnMethod.minimal).eq("id", conversation_id).execute())
+        self._run(lambda: self._own(self._client.table("conversations")
+                                    .delete(returning=ReturnMethod.minimal)
+                                    .eq("id", conversation_id)).execute())
 
     # --- Phase 9: admins only (0007_phase9_admin.sql; the database refuses everyone else)
 

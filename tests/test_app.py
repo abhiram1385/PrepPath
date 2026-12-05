@@ -11,10 +11,10 @@ from unittest import mock
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from app import chat_page
+from app import chat_page, login_page
 from app.study import ASK
 from preppath import config, store
-from preppath.auth import accounts
+from preppath.auth import accounts, guest
 from preppath.chat.search import Searcher
 from preppath.config import ROOT
 from tests.auth.fakes import CODE, FakeAccounts, FakeStore
@@ -279,7 +279,11 @@ class LoginTestCase(AppTestCase):
         self.accounts, self.store = FakeAccounts(), FakeStore(cap=3)
         super().setUp()
         self.patch(accounts.SupabaseAccounts, "connect", lambda *args: self.accounts)
-        self.patch(store, "SupabaseStore", lambda client: self.store)
+        self.patch(store, "SupabaseStore", self.store_for)
+
+    def store_for(self, client, guest_key=None):
+        self.store.guest_key = guest_key  # like the real store: the guest's chats only
+        return self.store
 
     def environment(self):
         return {"PREPPATH_NO_LOGIN": "", "SUPABASE_URL": "https://example.supabase.co",
@@ -582,6 +586,105 @@ class SavedChatsTest(AppTestCase):
         app = self.start()
         self.ask(app, "What is [here](http://evil.example) **now**?")
         self.assertEqual(self.chats(app), [r"XY101 · What is \[here\]\(http://evil.example\) \*\*now\*\*?"])
+
+
+GUEST_PASSWORD = "a shared guest password 3"
+GUEST_EMAIL = "guest@iitk.ac.in"
+
+
+class GuestLoginTest(LoginTestCase):
+    """The shared guest account: details filled in, no code, each browser's chats its own."""
+
+    def setUp(self):
+        super().setUp()
+        self.accounts.passwords[GUEST_EMAIL] = GUEST_PASSWORD
+        self.llm = FakeLLM("The phi index is a rainfall rate [1].")
+        self.cookie = None  # the guest key cookie the browser sends; None: a new browser
+        self.patch(login_page, "cookie_key", lambda: self.cookie)
+
+    def environment(self):
+        return {**super().environment(), config.GUEST_PASSWORD_SETTING: GUEST_PASSWORD}
+
+    def guest_log_in(self, app):
+        self.click(app, "Log in as guest")
+
+    def test_the_guest_tab_has_the_details_filled_in(self):
+        app = self.start()
+        self.assertEqual([t.label for t in app.tabs],
+                         ["Log in", "Guest", "New account or forgot password", "Privacy"])
+        username, password = app.text_input[2], app.text_input[3]
+        self.assertEqual((username.value, password.value), ("guest", GUEST_PASSWORD))
+        self.assertTrue(username.disabled and password.disabled)
+        self.guest_log_in(app)
+        self.assertIn("Logged in as **guest**", self.markdown(app))
+        self.assertIn(login_page.GUEST_NOTE, [c.value for c in app.sidebar.caption])
+        self.assertTrue(guest.valid_key(self.store.guest_key))
+        self.assertEqual(app.session_state["guest_key"], self.store.guest_key)
+        self.assertEqual(len(app.chat_input), 1)
+
+    def test_without_the_setting_there_is_no_guest_tab(self):
+        with mock.patch.dict(os.environ, {config.GUEST_PASSWORD_SETTING: ""}):
+            app = self.start()
+        self.assertNotIn("Guest", [t.label for t in app.tabs])
+
+    def test_each_browser_sees_only_its_own_guest_chats(self):
+        first = self.start()
+        self.guest_log_in(first)
+        self.ask(first, "What is the phi index rainfall rate?")
+        first_key = first.session_state["guest_key"]
+        self.assertEqual([c["guest_key"] for c in self.store.chats], [first_key])
+
+        second = self.start()  # another visitor's browser: no cookie, a new key
+        self.guest_log_in(second)
+        self.assertNotEqual(second.session_state["guest_key"], first_key)
+        self.assertIn("Your chats will appear here.", [c.value for c in second.sidebar.caption])
+        self.assertIsNone(self.store.conversation(1))
+        self.store.delete_conversation(1)  # another guest cannot delete it either
+        self.assertEqual(len(self.store.chats), 1)
+
+        self.cookie = first_key  # the first visitor comes back in the same browser
+        again = self.start()
+        self.guest_log_in(again)
+        self.assertEqual(again.session_state["guest_key"], first_key)
+        self.assertEqual([b.label for b in again.sidebar.button if b.key and b.key.startswith("chat_")],
+                         ["XY101 · What is the phi index rainfall rate?"])
+
+    def test_a_new_browser_gets_our_cookie_script_and_a_returning_one_does_not(self):
+        app = self.start()
+        self.guest_log_in(app)
+        scripts = [h.proto.body for h in app.get("html")]
+        self.assertEqual(scripts, [guest.cookie_script(app.session_state["guest_key"])])
+        self.cookie = app.session_state["guest_key"]
+        again = self.start()
+        self.guest_log_in(again)
+        self.assertEqual([h.proto.body for h in again.get("html")], [])
+
+    def test_no_code_email_for_the_guest_and_no_lock(self):
+        app = self.start()
+        app.text_input(key="code_username").input("guest")
+        self.click(app, "Email me a code")
+        self.assertIn("Use the Guest tab", app.error[0].value)
+        self.assertEqual(self.accounts.sent, [])
+        for _ in range(config.FAILED_LOGIN_LIMIT + 1):
+            self.log_in(app, username="guest", password="wrong password!")
+            self.assertIn("Wrong username or password", app.error[0].value)
+        self.guest_log_in(app)  # wrong tries never lock the visitors out
+        self.assertIn("Logged in as **guest**", self.markdown(app))
+
+    def test_the_guest_key_outlives_logging_out_in_the_same_browser_session(self):
+        app = self.start()
+        self.guest_log_in(app)
+        key = app.session_state["guest_key"]
+        self.click(app, "Log out")
+        self.guest_log_in(app)
+        self.assertEqual(app.session_state["guest_key"], key)
+
+    def test_students_have_no_guest_key(self):
+        self.accounts.passwords[EMAIL] = PASSWORD
+        app = self.start()
+        self.log_in(app)
+        self.assertIsNone(self.store.guest_key)
+        self.assertNotIn("guest_key", app.session_state)
 
 
 class SavedChatsLoginTest(LoginTestCase):

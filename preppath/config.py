@@ -216,6 +216,16 @@ CODE_EMAIL_LIMIT = 3  # login code emails per username per hour
 # same number is in supabase/migrations/0001_phase4.sql, and a test checks both.
 DAILY_MESSAGE_CAP = 30
 DAY_TIMEZONE = "Asia/Kolkata"
+# Guest account (2026-12-06, owner's request): one account shared by visitors, logged
+# in from the Guest tab with its details filled in, no code by email. The owner creates
+# it in Supabase (guest@iitk.ac.in) and puts its password in the GUEST_PASSWORD secret;
+# without that secret there is no Guest tab. Each browser's guest chats are kept apart
+# by a random key in a cookie (0010_guest_chats.sql); the guests share the daily cap.
+GUEST_USERNAME = "guest"
+GUEST_PASSWORD_SETTING = "GUEST_PASSWORD"
+GUEST_COOKIE = "preppath_guest"
+GUEST_COOKIE_DAYS = 365
+GUEST_KEY_PATTERN = r"[A-Za-z0-9_-]{22,64}"  # also checked by the database (0010)
 SEARCH_CACHE_SECONDS = 24 * 3600  # identical searches reuse results for a day
 SEARCH_CACHE_ENTRIES = 500
 REPORT_NOTE_MAX_CHARS = 1000

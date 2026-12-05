@@ -7,7 +7,8 @@ data last published from the laptop and one local student's study data.
 
 Four pages (Phase 7): Today's plan, Learn, Practice and Ask (the doubt chat), and
 for admin accounts an Admin page (Phase 9; the database checks who is an admin).
-The side panel lists the student's saved Ask chats (0009_chat_history.sql).
+The side panel lists the student's saved Ask chats (0009_chat_history.sql). Visitors
+share one guest account; each browser sees only its own guest chats (0010_guest_chats.sql).
 """
 
 import os
@@ -49,9 +50,13 @@ def main() -> None:
         login_page.show(accounts, shared_limits(), chat_page.llm_on())
         return
 
+    from preppath.auth import guest
     from preppath.store import SupabaseStore
 
-    store = SupabaseStore(accounts.client)
+    visitor = guest.is_guest(user.username)
+    with st.sidebar:
+        key = login_page.guest_key() if visitor else None  # may add our cookie script
+    store = SupabaseStore(accounts.client, guest_key=key)
     if st.session_state.pop("new_login", False):
         try:
             store.save_student(user.username)
@@ -60,6 +65,8 @@ def main() -> None:
     page = choose_page(PAGES + ((ADMIN,) if is_admin(store) else ()))
     with st.sidebar:
         st.write(f"Logged in as **{user.username}**")
+        if visitor:
+            st.caption(login_page.GUEST_NOTE)
         if st.button("Log out"):
             login_page.end_session(accounts)
             st.rerun()

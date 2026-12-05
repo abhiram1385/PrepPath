@@ -1,26 +1,39 @@
 """Login, sign-up and the privacy notice (Phase 4).
 
 Sign-up and "forgot password" are the same steps: a code sent to
-<username>@iitk.ac.in, then a new PrepPath password.
+<username>@iitk.ac.in, then a new PrepPath password. Visitors log in on the Guest tab
+with the shared guest account's details filled in (2026-12-06; preppath/auth/guest.py).
 """
 
 import streamlit as st
 
 from preppath import config
+from preppath.auth import guest
 from preppath.auth.accounts import (AuthError, User, check_code, check_password,
                                     email_for, username_from)
 from preppath.auth.limits import Limits, SessionClock, wait_text
 
 DOMAIN = "@" + config.ALLOWED_EMAIL_DOMAIN
+GUEST_NOTE = ("The guest account is shared by every visitor. Your Ask chats are kept for this "
+              "browser only, so other guests do not see them; the study plan, practice and mock "
+              "results are shared by all guests. Do not type anything personal.")
+GUEST_NO_CODE = "The guest account has no email. Use the Guest tab to log in."
+GUEST_DOWN = "The guest account is not available right now. Try again later."
 
 
 def show(accounts, limits: Limits, llm_on: bool) -> None:
     st.title("PrepPath")
     st.caption("Exam preparation from your course's own material. A student project, "
                "not an official IIT Kanpur service.")
-    log_in, get_code, privacy = st.tabs(["Log in", "New account or forgot password", "Privacy"])
+    guest_password = guest.password()
+    names = ["Log in", *(["Guest"] if guest_password else []), "New account or forgot password", "Privacy"]
+    tabs = dict(zip(names, st.tabs(names)))
+    log_in, get_code, privacy = tabs["Log in"], tabs["New account or forgot password"], tabs["Privacy"]
     with log_in:
         _log_in(accounts, limits)
+    if guest_password:
+        with tabs["Guest"]:
+            _guest_log_in(accounts, guest_password)
     with get_code:
         _code_steps(accounts, limits)
     with privacy:
@@ -36,11 +49,16 @@ def _log_in(accounts, limits: Limits) -> None:
         return
     try:
         username = username_from(typed)
-        _check_wait(limits.failures, username)
+        # The guest password is shown to everyone, so there is nothing to guess, and wrong
+        # tries must not lock the visitors out.
+        counted = not guest.is_guest(username)
+        if counted:
+            _check_wait(limits.failures, username)
         try:
             user = accounts.sign_in(email_for(username), password)
         except AuthError:
-            limits.failures.record(username)
+            if counted:
+                limits.failures.record(username)
             raise
     except AuthError as error:
         st.error(str(error))
@@ -48,6 +66,46 @@ def _log_in(accounts, limits: Limits) -> None:
     limits.failures.clear(username)
     start_session(user)
     st.rerun()
+
+
+def _guest_log_in(accounts, password: str) -> None:
+    st.write("Visiting PrepPath? Log in with the shared guest account; its details are filled in.")
+    with st.form("guest_log_in"):
+        st.text_input("Username", value=config.GUEST_USERNAME, disabled=True)
+        st.text_input("Password", value=password, type="password", disabled=True)
+        submitted = st.form_submit_button("Log in as guest")
+    st.caption(GUEST_NOTE)
+    if not submitted:
+        return
+    try:
+        user = accounts.sign_in(email_for(config.GUEST_USERNAME), password)
+    except AuthError:
+        st.error(GUEST_DOWN)
+        return
+    start_session(user)
+    st.rerun()
+
+
+def guest_key() -> str:
+    """This browser's guest key: the one in its cookie, or a new one, which a script of
+    ours saves in the cookie for next time. Kept for the browser session, logout included,
+    because the cookie read here is the one sent when the page was opened."""
+    key = st.session_state.get("guest_key")
+    saved = cookie_key()
+    if not guest.valid_key(key):
+        key = saved if guest.valid_key(saved) else guest.new_key()
+        st.session_state["guest_key"] = key
+    if saved != key:
+        st.html(guest.cookie_script(key), unsafe_allow_javascript=True)
+    return key
+
+
+def cookie_key() -> str | None:
+    """The guest key cookie the browser sent when it opened the page, if any."""
+    try:
+        return st.context.cookies.get(config.GUEST_COOKIE)
+    except Exception:  # no browser (tests) or an older Streamlit
+        return None
 
 
 def _code_steps(accounts, limits: Limits) -> None:
@@ -63,6 +121,8 @@ def _code_steps(accounts, limits: Limits) -> None:
         if submitted:
             try:
                 username = username_from(typed)
+                if guest.is_guest(username):
+                    raise AuthError(GUEST_NO_CODE)
                 _check_wait(limits.emails, username)
                 limits.emails.record(username)
                 accounts.send_code(email_for(username))
@@ -173,6 +233,10 @@ def privacy_notice(llm_on: bool) -> None:
         "- Your Ask chats: your questions, the replies and the pages they cite, so you can "
         "open them again from the side panel after you log in again. Only you can see them in "
         "PrepPath (admins cannot); they stay until you delete one (its ⋮ menu, then Delete).\n"
+        "- If you use the shared guest account: every visitor logs in as the same account, so "
+        "the study data above is shared by all guests. Your Ask chats carry a random key kept "
+        f"in a cookie in this browser for {config.GUEST_COOKIE_DAYS} days, and PrepPath shows each "
+        "browser only its own; clearing the cookie starts a new, empty list.\n"
         "- Reports you choose to send: the question, the reply, its sources and your note. "
         "PrepPath's admins read them to fix the problem; the Admin page does not show who sent them.\n"
         "- Errors the app met while serving you: the kind of error, never your question "

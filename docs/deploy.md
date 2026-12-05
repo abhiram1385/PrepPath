@@ -212,6 +212,18 @@ Supabase's free plan keeps no backups you can download; its documentation asks f
 5. Afterwards, pause or delete the copy project in its settings, and remove `SUPABASE_COPY_DB_URL` from `.env`. Back up again before any risky change (a new migration, key rotation) and before inviting students.
 6. Restoring after a disaster: make a new project, run the restore into it as in step 4, set up the IITK-only hook, email and keys again (sections 1–3), and point the app's secrets at the new project.
 
+## 16. Guest account for visitors (2026-12-06)
+
+Visitors log in as one shared account, **guest**, from the **Guest** tab of the login page, where the username and password are already filled in: no sign-up, no code by email.
+
+1. **SQL Editor**: paste the whole of `supabase/migrations/0010_guest_chats.sql` and run it **before** pushing the code. It adds a `guest_key` column to `conversations`, so each guest browser's chats are kept apart, and lets each guest browser keep up to 500 chats. Students' chats are unchanged.
+2. **Create the account**: Supabase dashboard → **Authentication** → **Users** → **Add user** → **Create new user**. Email `guest@iitk.ac.in`, a password of at least 10 characters, and tick **Auto Confirm User**. No mailbox is needed: the guest never gets a code by email (the app refuses one for this username).
+3. **Streamlit secrets**: add `GUEST_PASSWORD = "..."` with the same password (and the same line in `.env` to try it on the laptop). Without it the Guest tab is not shown. The password is shown to every visitor on the page, so it is not a secret, but it stays out of the code so it can be changed any time (change it in Supabase and in the secrets).
+4. After pushing and rebooting: the login page has a **Guest** tab with the details filled in; **Log in as guest** opens the app as **guest**, with a note in the side panel that the account is shared. Ask a question, reload the page and log in as guest again: the chat is listed. In another browser (or a private window) the guest's chat list is empty.
+5. How chats are kept apart: each browser that logs in as the guest gets a random key in a cookie (`preppath_guest`, a year); PrepPath lists, opens, changes and deletes only the guest chats with that key. To the database all guests are one account, so this separation is done by PrepPath's code, not by row-level security; visitors never reach the database directly. Clearing the cookie starts an empty list.
+6. Shared by all guests: the daily question cap (30 a day in total, which also protects the free Gemini limit), the study plan, practice results and mock attempts. Wrong passwords for "guest" never lock the account. The guest is not an admin.
+7. If the code is pushed before 0010 is run, students are not affected; guests' chats are not saved ("This chat could not be saved") and their side panel says "Saved chats are not available right now".
+
 ## How the protection works
 
 - The app only ever holds the **publishable** key and the student's own login token (a test fails if app code mentions the secret key). The secret key stays in the laptop's `.env` for publishing topics. Every database call runs as that student, so row-level security decides what it can read or write.
