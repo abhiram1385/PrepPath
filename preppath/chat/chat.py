@@ -101,7 +101,9 @@ def plain_marks(text: str) -> str:
 EXAMPLE = re.compile(r"\b(example|numerical|numeric|solve|solved|calculat\w*|worked|problem)s?\b", re.I)
 # The "Follow-ups:" line that starts the last block of an answer (prompt rule 5),
 # with any Markdown marks around it.
-FOLLOW_UPS_LINE = re.compile(r"^[ \t#*]*follow[- ]?ups?[ \t*]*:[ \t*]*(.*)$", re.I | re.M)
+# Gemini sometimes words it "Follows:" (seen 2026-12-05) or "Follow-up questions:".
+FOLLOW_UPS_LINE = re.compile(r"^[ \t#*]*follow(?:[- ]?ups?|s)(?:[ \t]+questions?)?[ \t*]*:[ \t*]*(.*)$",
+                             re.I | re.M)
 ITEM_MARK = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
 # Shown when the model writes no follow-ups. They ask about the answer above, so the
 # chat explains it again from the same pages (AGAIN_RULE and POINTS_BACK match them).

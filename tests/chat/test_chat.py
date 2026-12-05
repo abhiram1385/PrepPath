@@ -358,6 +358,14 @@ class SuggestionTest(unittest.TestCase):
         self.assertEqual((text, questions), ("Follow-ups: are common.\nMore.", ["Why?"]))
         self.assertEqual(chat.split_follow_ups("No suggestions here."), ("No suggestions here.", []))
 
+    def test_other_wordings_of_the_heading(self):
+        # "Follows:" was seen from Gemini on 2026-12-05 and stayed in the answer.
+        for heading in ("Follows:", "**Follow-up questions:**", "Follow up:", "FOLLOWUPS:"):
+            text, questions = chat.split_follow_ups(f"R = 0.335 [1].\n\n{heading}\n- Why?\n- How?")
+            self.assertEqual((text, questions), ("R = 0.335 [1].", ["Why?", "How?"]), heading)
+        text = "The water follows Darcy's law [1].\nIt follows: Q = KiA."
+        self.assertEqual(chat.split_follow_ups(text), (text, []))
+
     def test_without_suggestions_or_with_only_the_same_question_the_defaults_are_used(self):
         self.assertEqual(self.reply("The phi index is a rainfall rate [1].").follow_ups,
                          list(chat.DEFAULT_FOLLOW_UPS))
