@@ -86,26 +86,30 @@ def _guest_log_in(accounts, password: str) -> None:
     st.rerun()
 
 
-def guest_key() -> str:
-    """This browser's guest key: the one in its cookie, or a new one, which a script of
-    ours saves in the cookie for next time. Kept for the browser session, logout included,
-    because the cookie read here is the one sent when the page was opened."""
+# Registered once per server process; mounted only while a guest's key is not yet known.
+GUEST_KEY_READER = st.components.v2.component("preppath_guest_key", js=guest.BROWSER_KEY_JS)
+GUEST_WAIT = "Opening the guest account…"
+
+
+def guest_key() -> str | None:
+    """This browser's guest key, or None until the browser has sent it (a moment after
+    login; the app waits rather than show any guest chats). Kept for the browser session,
+    logout included."""
     key = st.session_state.get("guest_key")
-    saved = cookie_key()
-    if not guest.valid_key(key):
-        key = saved if guest.valid_key(saved) else guest.new_key()
+    if guest.valid_key(key):
+        return key
+    offered = st.session_state.setdefault("guest_offered", guest.new_key())
+    key = browser_guest_key(offered)
+    if guest.valid_key(key):
         st.session_state["guest_key"] = key
-    if saved != key:
-        st.html(guest.cookie_script(key), unsafe_allow_javascript=True)
-    return key
+        return key
+    return None
 
 
-def cookie_key() -> str | None:
-    """The guest key cookie the browser sent when it opened the page, if any."""
-    try:
-        return st.context.cookies.get(config.GUEST_COOKIE)
-    except Exception:  # no browser (tests) or an older Streamlit
-        return None
+def browser_guest_key(offered: str) -> str | None:
+    """The key the browser keeps: its own, or the offered one, which it then saves."""
+    result = GUEST_KEY_READER(data=offered, key="guest_key_reader", on_guest_key_change=lambda: None)
+    return getattr(result, "guest_key", None)
 
 
 def _code_steps(accounts, limits: Limits) -> None:
@@ -235,8 +239,8 @@ def privacy_notice(llm_on: bool) -> None:
         "PrepPath (admins cannot); they stay until you delete one (its ⋮ menu, then Delete).\n"
         "- If you use the shared guest account: every visitor logs in as the same account, so "
         "the study data above is shared by all guests. Your Ask chats carry a random key kept "
-        f"in a cookie in this browser for {config.GUEST_COOKIE_DAYS} days, and PrepPath shows each "
-        "browser only its own; clearing the cookie starts a new, empty list.\n"
+        f"in this browser (its local storage and a cookie, for {config.GUEST_COOKIE_DAYS} days), and "
+        "PrepPath shows each browser only its own; clearing this site's data starts a new, empty list.\n"
         "- Reports you choose to send: the question, the reply, its sources and your note. "
         "PrepPath's admins read them to fix the problem; the Admin page does not show who sent them.\n"
         "- Errors the app met while serving you: the kind of error, never your question "

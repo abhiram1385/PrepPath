@@ -29,13 +29,16 @@ class GuestTest(unittest.TestCase):
                       "abcdefghijklmnopqrstuvwxyz;Path=/x", "abcdefghijklmnopqrstuvwx yz"):
             self.assertFalse(guest.valid_key(value), value)
 
-    def test_the_cookie_script_holds_only_a_checked_key(self):
-        key = guest.new_key()
-        script = guest.cookie_script(key)
-        self.assertIn(f'"{config.GUEST_COOKIE}={key}; Max-Age={365 * 24 * 3600}; Path=/; SameSite=Lax"', script)
-        self.assertTrue(script.startswith("<script>") and script.endswith("</script>"))
-        with self.assertRaises(ValueError):
-            guest.cookie_script('x"; document.location="https://example.com"; //' + "a" * 22)
+    def test_the_browser_script_holds_only_constants_and_checks_the_offered_key(self):
+        js = guest.BROWSER_KEY_JS
+        self.assertTrue(js.startswith("export default function (component) {"))
+        self.assertIn(f'const NAME = "{config.GUEST_COOKIE}";', js)
+        self.assertIn(f"/^{config.GUEST_KEY_PATTERN}$/.test(value)", js)
+        self.assertIn(f"Max-Age={365 * 24 * 3600}; Path=/; SameSite=Lax", js)
+        self.assertIn('if (!ok(key)) key = ok(data) ? data : null;', js)  # the offered key is checked too
+        self.assertIn('setStateValue("guest_key", key);', js)
+        self.assertNotIn("%(", js)
+        self.assertNotRegex(js, r"innerHTML|eval\(|fetch\(|location\s*=")
 
     def test_the_database_checks_the_same_key_pattern(self):
         sql = (config.ROOT / "supabase" / "migrations" / "0010_guest_chats.sql").read_text(encoding="utf-8")

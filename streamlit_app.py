@@ -55,7 +55,10 @@ def main() -> None:
 
     visitor = guest.is_guest(user.username)
     with st.sidebar:
-        key = login_page.guest_key() if visitor else None  # may add our cookie script
+        key = login_page.guest_key() if visitor else None  # the browser sends a guest's key
+    if visitor and key is None:  # never a guest store without its key: it would list all guests' chats
+        st.caption(login_page.GUEST_WAIT)
+        st.stop()
     store = SupabaseStore(accounts.client, guest_key=key)
     if st.session_state.pop("new_login", False):
         try:

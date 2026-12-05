@@ -599,8 +599,10 @@ class GuestLoginTest(LoginTestCase):
         super().setUp()
         self.accounts.passwords[GUEST_EMAIL] = GUEST_PASSWORD
         self.llm = FakeLLM("The phi index is a rainfall rate [1].")
-        self.cookie = None  # the guest key cookie the browser sends; None: a new browser
-        self.patch(login_page, "cookie_key", lambda: self.cookie)
+        self.cookie = None  # the key this browser keeps; None: a new browser, which keeps the offered one
+        self.answered = True  # False: the browser has not sent its key yet
+        self.patch(login_page, "browser_guest_key",
+                   lambda offered: (self.cookie or offered) if self.answered else None)
 
     def environment(self):
         return {**super().environment(), config.GUEST_PASSWORD_SETTING: GUEST_PASSWORD}
@@ -649,15 +651,22 @@ class GuestLoginTest(LoginTestCase):
         self.assertEqual([b.label for b in again.sidebar.button if b.key and b.key.startswith("chat_")],
                          ["XY101 · What is the phi index rainfall rate?"])
 
-    def test_a_new_browser_gets_our_cookie_script_and_a_returning_one_does_not(self):
+    def test_until_the_browser_sends_its_key_no_guest_chats_are_read(self):
+        self.store.chats = [{"id": 1, "course_code": COURSE, "title": "another guest's chat", "messages": [],
+                             "updated_at": "2026-12-06T10:00:00+00:00", "guest_key": "k" * 32}]
+        self.answered = False
         app = self.start()
         self.guest_log_in(app)
-        scripts = [h.proto.body for h in app.get("html")]
-        self.assertEqual(scripts, [guest.cookie_script(app.session_state["guest_key"])])
-        self.cookie = app.session_state["guest_key"]
-        again = self.start()
-        self.guest_log_in(again)
-        self.assertEqual([h.proto.body for h in again.get("html")], [])
+        self.assertIn(login_page.GUEST_WAIT, [c.value for c in app.caption])
+        self.assertNotIn("another guest's chat", str([b.label for b in app.sidebar.button]))
+        self.assertNotIn("guest_key", app.session_state)
+        self.assertEqual(len(app.chat_input), 0)
+        self.answered = True  # the browser answers: the app goes on with its own (new) key
+        app.run()
+        self.ok(app)
+        self.assertIn("Logged in as **guest**", self.markdown(app))
+        self.assertEqual(app.session_state["guest_key"], app.session_state["guest_offered"])
+        self.assertIn("Your chats will appear here.", [c.value for c in app.sidebar.caption])
 
     def test_no_code_email_for_the_guest_and_no_lock(self):
         app = self.start()

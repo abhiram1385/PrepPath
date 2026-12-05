@@ -62,7 +62,7 @@ What PrepPath does not do, or does only partly, as of 2026-12-05. Each guide has
 
 ## Guest account
 
-- **One shared account for visitors** (2026-12-06): every guest shares the daily cap of 30 questions, the study plan, practice results and mock attempts. Each browser's saved chats are kept apart by PrepPath's code (a random key in a cookie), not by the database, since all guests are one account; clearing the cookie or changing browser loses the list.
+- **One shared account for visitors** (2026-12-06): every guest shares the daily cap of 30 questions, the study plan, practice results and mock attempts. Each browser's saved chats are kept apart by PrepPath's code (a random key the browser keeps and sends), not by the database, since all guests are one account; clearing the site's data or changing browser loses the list.
 - **The guest password is public.** Our app gives guests no way to change it, but anyone who also had the Supabase project address and publishable key (kept in the Streamlit secrets, not public) could change it through Supabase directly; then reset it in the dashboard and in `GUEST_PASSWORD`.
 - **The guest account opens the course material to people outside IITK.** The material was used on the basis of educational, IITK-only use (see Permissions); the owner chose to add the guest login on 2026-12-06 after this was pointed out.
 

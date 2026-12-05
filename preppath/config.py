@@ -220,7 +220,7 @@ DAY_TIMEZONE = "Asia/Kolkata"
 # in from the Guest tab with its details filled in, no code by email. The owner creates
 # it in Supabase (guest@iitk.ac.in) and puts its password in the GUEST_PASSWORD secret;
 # without that secret there is no Guest tab. Each browser's guest chats are kept apart
-# by a random key in a cookie (0010_guest_chats.sql); the guests share the daily cap.
+# by a random key the browser keeps and sends (0010_guest_chats.sql); the guests share the daily cap.
 GUEST_USERNAME = "guest"
 GUEST_PASSWORD_SETTING = "GUEST_PASSWORD"
 GUEST_COOKIE = "preppath_guest"

@@ -7,9 +7,9 @@ as the GUEST_PASSWORD secret; without it the Guest tab is not shown.
 
 All guests are one account to the database, so their study data and daily question cap
 are shared. Their saved Ask chats are kept apart by a random key that each browser keeps
-in a cookie: PrepPath lists, opens, changes and deletes only the chats with this
-browser's key (0010_guest_chats.sql), so the same visitor finds their chats again and
-other visitors do not see them.
+(local storage and a cookie) and sends to the app: PrepPath lists, opens, changes and
+deletes only the chats with this browser's key (0010_guest_chats.sql), so the same
+visitor finds their chats again and other visitors do not see them.
 """
 
 import os
@@ -39,13 +39,29 @@ def new_key() -> str:
     return secrets.token_urlsafe(24)
 
 
-def cookie_script(key: str) -> str:
-    """Our own fixed script that keeps the key in this browser's cookie for a year.
-    Only a checked key (letters, digits, - and _) is ever placed inside it."""
-    if not valid_key(key):
-        raise ValueError("Not a guest key.")
-    max_age = config.GUEST_COOKIE_DAYS * 24 * 3600
-    return ("<script>\n(() => {\n"
-            '  const secure = location.protocol === "https:" ? "; Secure" : "";\n'
-            f'  document.cookie = "{config.GUEST_COOKIE}={key}; Max-Age={max_age}; Path=/; SameSite=Lax"'
-            " + secure;\n})();\n</script>")
+# Our own fixed script, mounted as a Streamlit component (st.components.v2) while a guest
+# logs in. It finds this browser's key (local storage, or the cookie an earlier version
+# set), or else keeps the new key the app offers, saves it in both places, and sends it
+# back to the app. The browser has to send it: on Streamlit Community Cloud the app does
+# not receive the browser's cookies (found on the deployed app, 2026-12-06). Only
+# constants are written into the script; the offered key comes in as data and is checked
+# against the same pattern before it is used.
+BROWSER_KEY_JS = """export default function (component) {
+  const { data, setStateValue } = component;
+  const NAME = "%(name)s";
+  const ok = (value) => typeof value === "string" && /^%(pattern)s$/.test(value);
+  let key = null;
+  try { key = window.localStorage.getItem(NAME); } catch (error) {}
+  if (!ok(key)) {
+    const found = document.cookie.split("; ").find((c) => c.startsWith(NAME + "="));
+    key = found ? found.slice(NAME.length + 1) : null;
+  }
+  if (!ok(key)) key = ok(data) ? data : null;
+  if (!ok(key)) return;
+  try { window.localStorage.setItem(NAME, key); } catch (error) {}
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = NAME + "=" + key + "; Max-Age=%(max_age)d; Path=/; SameSite=Lax" + secure;
+  setStateValue("guest_key", key);
+}
+""" % {"name": config.GUEST_COOKIE, "pattern": config.GUEST_KEY_PATTERN,
+       "max_age": config.GUEST_COOKIE_DAYS * 24 * 3600}
