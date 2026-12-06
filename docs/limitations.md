@@ -77,3 +77,4 @@ What PrepPath does not do, or does only partly, as of 2026-12-05. Each guide has
 
 - **No written permission from the instructors.** The owner decided on 2026-12-02 not to wait for it (educational, IITK-only use, verbal agreement reported), and reported the CE 351 instructor's agreement ([evidence.md](evidence.md), "Permissions").
 - **Handwritten notes by other writers** stay out of the cloud until their writers agree.
+- **The public README shows the walkthrough** (2026-12-06): twelve screens with short excerpts of AI-generated lessons, questions and answers made from the instructors' material, in `docs/walkthrough/`. The owner chose to publish them so recruiters can see the app. The course files themselves are not in the repository.

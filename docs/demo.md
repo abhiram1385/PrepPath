@@ -8,7 +8,7 @@ A demo video of about 8 minutes: what a student does on the deployed app, and ho
 - **Reboot the app** (share.streamlit.io, the app's ⋮ menu, **Reboot**) so it runs the latest code, then log in once to wake it up.
 - **Use a demo account,** not your own: one whose plan, practice and mock results can be shown. If it is your own, the Admin page shows real totals.
 - **Keep secrets off the screen:** no `.env`, no Streamlit secrets, no Supabase keys page, no password typed on camera (log in before recording, or blur it). Do not show other students' reports or usernames on the Admin page.
-- **Course material** shown in the video is the instructors'. Keep the video private or within IITK, as the material is.
+- **Course material** shown in the video is the instructors'. Keep the video private or within IITK, as the material is. (The screenshot walkthrough is the exception: the owner published its 12 screens on the public README on 2026-12-06, see `docs/walkthrough/`.)
 - **Try every question below once** the day before, so there are no surprises. Ask's wording changes from run to run.
 - Close other tabs, set the browser zoom to 110%, and turn notifications off.
 

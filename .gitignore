@@ -13,6 +13,7 @@ token*.json
 # Course material and student data
 /data/
 *.pdf
+!docs/walkthrough/*.pdf
 *.ppt
 *.pptx
 *.doc
